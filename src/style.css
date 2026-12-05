@@ -299,3 +299,22 @@ html, body { overscroll-behavior: none; }
 .tile .cname { position: absolute; bottom: 4px; left: 3px; right: 3px; text-align: center; font-size: clamp(7px, 12cqi, 11px); line-height: 1.1; color: #e6dcff; opacity: 0.9; }
 .distill.hot, #dissolve.hot { border-color: #b9a2ff; color: #b9a2ff; background: #2b2245; }
 .g-compound { display: inline-grid; place-items: center; min-width: 44px; height: 32px; padding: 0 6px; border-radius: 6px; background: #3b2f66; color: #e6dcff; font-weight: 700; font-size: 13px; }
+
+.guide {
+  margin-bottom: 8px; padding: 10px 14px; border-radius: var(--radius); background: #2b2245;
+  border: 1px solid #b9a2ff; font-size: 14px; line-height: 1.4;
+}
+.guide b { color: #e6dcff; }
+.guide .g-step { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #b9a2ff; margin-bottom: 2px; }
+.guide button { margin-top: 8px; background: #b9a2ff; color: #1d1636; border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+.chip .dots { color: var(--quiet); letter-spacing: 1px; }
+.tab.new::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: #b9a2ff; vertical-align: 2px; }
+.notes { margin-top: 14px; }
+.notes h3 { font-family: Georgia, serif; font-weight: normal; font-size: 17px; margin: 0 0 4px; }
+.notes > p { margin: 0 0 8px; color: var(--quiet); font-size: 13px; }
+.notes ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.notes li { background: var(--panel); border: 1px solid var(--panel-2); border-radius: var(--radius); padding: 7px 10px; font-size: 13px; }
+.notes li.done { opacity: 0.6; }
+.notes li .n-name { font-weight: 600; }
+.notes li .n-how { color: var(--quiet); }
+.notes li.done .n-name::before { content: '\2713  '; color: var(--good); }

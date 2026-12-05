@@ -115,7 +115,11 @@ document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     if (view === 'table') renderTable();
     if (view === 'grimoire') renderGrimoire();
     if (view === 'auto') renderAuto();
-    if (view === 'alembic') renderAlembic();
+    if (view === 'alembic') {
+      s.alembic.visited = true;
+      b.classList.remove('new');
+      renderAlembic();
+    }
   }),
 );
 
@@ -411,7 +415,7 @@ stageEl.addEventListener('click', (ev) => {
       renderAll();
       toast(PRESTIGE.done(gain), 'arcane');
       if (first)
-        setTimeout(() => toast('Something glints in the ash: an alembic. Distill atoms from the crucible and bond them there.', 'arcane'), 1200);
+        setTimeout(() => toast('Something glints in the ash: an alembic. Drag atoms onto Distill to send them to it, then open the Alembic tab.', 'arcane'), 1200);
     }
     return;
   }
@@ -627,8 +631,13 @@ function setBondInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
 function idleBondInfo() {
   const a = s.alembic;
   if (shelfPick) return setBondInfo(`${el(shelfPick).name} picked. Tap an empty cell to set it down.`);
-  if (aSelected >= 0 && a.board[aSelected]?.length)
-    return setBondInfo(`${describeTile(a.board[aSelected])} selected. Tap a partner to bond, or an empty cell to move.`);
+  const sel = aSelected >= 0 ? a.board[aSelected] : undefined;
+  if (sel?.length) {
+    if (isSealed(sel)) return setBondInfo(`${compoundName(sel)} is sealed. Drop it on Dissolve to get its atoms back.`);
+    const open = openHands(sel);
+    if (!open) return setBondInfo(`${el(sel[0]).name} has no hands and bonds with nothing.`);
+    return setBondInfo(`${describeTile(sel)}: ${open} open hand${open === 1 ? '' : 's'}. Tap a partner to bond; seal it by adding atoms whose hands add up to ${open}.`);
+  }
   if (!a.board.some((c) => c.length) && !Object.keys(a.shelf).length)
     return setBondInfo('The shelf is empty. Drop atoms on Distill in the crucible to send them here.');
   setBondInfo('Tap an atom on the shelf to set it in the alembic. Drag tiles together to bond them.');
@@ -660,9 +669,73 @@ function renderShelf() {
   shelfEl.innerHTML = zs.length
     ? zs.map((z) => {
         const e = el(z);
-        return `<button class="chip${shelfPick === z ? ' selected' : ''}" data-z="${z}" title="${e.name}: ${hands(z) || 'no'} hand${hands(z) === 1 ? '' : 's'}"><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span>×${a.shelf[z]}</button>`;
+        return `<button class="chip${shelfPick === z ? ' selected' : ''}" data-z="${z}" title="${e.name}: ${hands(z) || 'no'} hand${hands(z) === 1 ? '' : 's'}"><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span><span class="dots">${'•'.repeat(hands(z)) || '–'}</span>×${a.shelf[z]}</button>`;
       }).join('')
     : '<span class="empty">Shelf empty</span>';
+}
+
+// ---------- alembic guide and hints ----------
+const guideEl = $('#guide');
+function atomCount(): { shelf: number; board: number; tiles: number } {
+  const a = s.alembic;
+  const shelf = Object.values(a.shelf).reduce((x, n) => x + n, 0);
+  const board = a.board.reduce((x, c) => x + c.length, 0);
+  return { shelf, board, tiles: a.board.filter((c) => c.length).length };
+}
+/** First-compound walkthrough. Each step is read off the state, so it can't get stuck. */
+function renderGuide() {
+  const a = s.alembic;
+  if (a.guideDone) return guideEl.toggleAttribute('hidden', true);
+  const { shelf, board, tiles } = atomCount();
+  let step: number;
+  let html: string;
+  if (a.compounds.length) {
+    step = 4;
+    const first = a.compounds[0].split(',').map(Number);
+    html = `<b>Sealed: ${compoundName(first)}.</b> It gives off essence for as long as it sits in the alembic. Spend essence in the Athanor. The notes below list what else you can make from elements you know; there's more to find than they say.
+      <br><button id="guide-done">Got it</button>`;
+  } else if (tiles >= 2) {
+    step = 3;
+    html = `Each dot on a tile is a <b>hand</b>. Hydrogen has one, oxygen two, carbon four. <b>Drag one tile onto another</b> to join hands. When no hands are left open, the atoms seal into a compound.`;
+  } else if (shelf + board >= 2) {
+    step = 2;
+    html = `<b>Tap an atom on the shelf, then tap an empty cell</b> to set it down (or tap the atom twice). Set down two atoms. Two hydrogen will do.`;
+  } else {
+    step = 1;
+    html = `The alembic bonds atoms into compounds. First stock its shelf: in the <b>Crucible</b>, drag atoms onto <b>Distill</b> (beside Release). Two hydrogen are enough to start.`;
+  }
+  guideEl.innerHTML = `<div class="g-step">The Alembic · step ${step} of 4</div>${html}`;
+  guideEl.toggleAttribute('hidden', false);
+}
+guideEl.addEventListener('click', (ev) => {
+  if (!(ev.target as HTMLElement).closest('#guide-done')) return;
+  s.alembic.guideDone = true;
+  save(s);
+  renderGuide();
+});
+
+/** Recipe notes: named compounds whose elements you have all forged, as hints (ingredients, not amounts). */
+function renderNotes() {
+  const a = s.alembic;
+  const known = new Set(s.discovered);
+  const notes = Object.keys(NAMED)
+    .map((k) => k.split(',').map(Number))
+    .filter((atoms) => atoms.every((z) => known.has(z)))
+    .sort((x, y) => x.length - y.length || baseEssence(x) - baseEssence(y));
+  const extra = a.compounds.filter((k) => !NAMED[k]).map((k) => k.split(',').map(Number));
+  if (!notes.length && !extra.length) return ($('#notes').innerHTML = '');
+  const items = notes.map((atoms) => {
+    const done = a.compounds.includes(keyOf(atoms));
+    const els = [...new Set(atoms)].map((z) => el(z).symbol);
+    const how = done
+      ? formula(atoms)
+      : `from ${els.length === 1 ? `${els[0]} alone` : `${els.slice(0, -1).join(', ')} and ${els[els.length - 1]}`}${atoms.length > vesselMax(a) ? ' · needs a wider vessel' : ''}`;
+    return `<li class="${done ? 'done' : ''}"><span class="n-name">${NAMED[keyOf(atoms)].name}</span> <span class="n-how">${how}</span></li>`;
+  });
+  for (const atoms of extra) items.push(`<li class="done"><span class="n-name">${formula(atoms)}</span> <span class="n-how">your own find</span></li>`);
+  $('#notes').innerHTML = `<h3>Notes in the margin</h3>
+    <p>Recipes rumored from elements you've forged. They name the ingredients, not how many of each: count the hands.</p>
+    <ul>${items.join('')}</ul>`;
 }
 
 function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
@@ -673,6 +746,7 @@ function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
     .join('');
   for (const i of flash) alembicEl.children[i]?.firstElementChild?.classList.add(kind);
   $('#vessel-note').textContent = `Compounds hold up to ${vesselMax(a)} atoms.`;
+  renderGuide();
   if (!aDrag) idleBondInfo();
 }
 
@@ -711,6 +785,7 @@ function renderAlembic() {
   renderShelf();
   renderAlembicBoard();
   renderAlembicUpgrades();
+  renderNotes();
 }
 
 shelfEl.addEventListener('click', (ev) => {
@@ -750,6 +825,7 @@ function onBond(from: number, to: number) {
   }
   renderShelf();
   renderAlembicBoard([to], res.firstEver ? 'discover' : 'pop');
+  if (res.firstEver) renderNotes();
   save(s);
 }
 
@@ -1023,6 +1099,7 @@ window.addEventListener('pagehide', () => save(s));
 function renderAll() {
   const unlocked = alembicUnlocked(s);
   $('#tab-alembic').toggleAttribute('hidden', !unlocked);
+  $('#tab-alembic').classList.toggle('new', unlocked && !s.alembic.visited);
   distillEl.toggleAttribute('hidden', !unlocked);
   if (!unlocked && view === 'alembic') ($('.tab[data-view="lab"]') as HTMLButtonElement).click();
   if (view === 'alembic') renderAlembic();
