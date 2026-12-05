@@ -15,14 +15,14 @@ export interface Stage {
 export const STAGES: Stage[] = [
   { name: 'Hydrogen burning', ceiling: 2, cost: 0, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
   { name: 'Helium burning', ceiling: 8, cost: 25, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
-  { name: 'Carbon burning', ceiling: 12, cost: 400, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
-  { name: 'Oxygen burning', ceiling: 16, cost: 4000, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
-  { name: 'Silicon burning', ceiling: 26, cost: 15000, blurb: 'The last days of a massive star. Everything burns down to iron.' },
-  { name: 'Weak s-process', ceiling: 40, cost: 1e5, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
-  { name: 'Main s-process', ceiling: 83, cost: 2e6, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
-  { name: 'Supernova', ceiling: 92, cost: 2e7, blurb: 'The star collapses and explodes. In seconds it forges thorium and uranium.' },
-  { name: 'Neutron star merger', ceiling: 100, cost: 1.5e8, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
-  { name: 'Particle accelerator', ceiling: 118, cost: 1.5e9, blurb: 'No star makes these. People do, a few atoms at a time.' },
+  { name: 'Carbon burning', ceiling: 12, cost: 1500, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
+  { name: 'Oxygen burning', ceiling: 16, cost: 15000, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Silicon burning', ceiling: 26, cost: 60000, blurb: 'The last days of a massive star. Everything burns down to iron.' },
+  { name: 'Weak s-process', ceiling: 40, cost: 5e5, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
+  { name: 'Main s-process', ceiling: 83, cost: 1e7, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
+  { name: 'Supernova', ceiling: 92, cost: 1e8, blurb: 'The star collapses and explodes. In seconds it forges thorium and uranium.' },
+  { name: 'Neutron star merger', ceiling: 100, cost: 1e9, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
+  { name: 'Particle accelerator', ceiling: 118, cost: 1e10, blurb: 'No star makes these. People do, a few atoms at a time.' },
 ];
 
 export type UpgradeId = 'condenser' | 'nursery' | 'luminosity' | 'apprentice' | 'expand';
@@ -105,7 +105,7 @@ export function spawnAverage(lvl: number): number {
 export function newState(): State {
   return {
     v: 1,
-    light: 0,
+    light: 10,
     totalLight: 0,
     size: 5,
     board: Array(25).fill(0),
@@ -127,7 +127,7 @@ export function grimoireBonus(s: State): number {
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 1.35 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s);
+  return 0.05 * z ** 1.5 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s);
 }
 
 export function totalRate(s: State): number {
@@ -137,13 +137,13 @@ export function totalRate(s: State): number {
 }
 
 /**
- * Light gained (positive) or spent (negative) by fusing a and b.
- * Up to iron, balanced fusions release the most light. Past iron, fusion costs light.
+ * Light it costs to fuse into element z. Every fusion costs light, heavier results cost more,
+ * and past iron the cost climbs steeply, as in real stars.
  */
-export function fusionDelta(a: number, b: number): number {
-  const z = a + b;
-  if (z <= IRON) return 2 * Math.min(a, b);
-  return -Math.ceil(4 * (z - IRON) ** 1.7);
+export function fusionCost(z: number): number {
+  const base = 0.6 * z ** 1.5;
+  const pastIron = z > IRON ? 8 * (z - IRON) ** 1.8 : 0;
+  return Math.ceil(base + pastIron);
 }
 
 /** Two nuclei fuse only if the smaller is at least half the size of the larger. */
@@ -176,7 +176,7 @@ export function discoveryBonus(z: number): number {
 }
 
 export type FuseResult =
-  | { ok: true; z: number; delta: number; discovered: boolean }
+  | { ok: true; z: number; cost: number; discovered: boolean }
   | { ok: false; reason: 'beyond' | '119' | 'cost' | 'balance' | 'stage'; z: number; need?: number };
 
 export function canFuse(a: number, b: number, s: State): FuseResult | null {
@@ -186,9 +186,9 @@ export function canFuse(a: number, b: number, s: State): FuseResult | null {
   if (z > MAX_Z) return { ok: false, reason: 'beyond', z };
   if (!balanced(a, b)) return { ok: false, reason: 'balance', z };
   if (z > ceiling(s)) return { ok: false, reason: 'stage', z };
-  const delta = fusionDelta(a, b);
-  if (delta < 0 && s.light < -delta) return { ok: false, reason: 'cost', z, need: -delta };
-  return { ok: true, z, delta, discovered: !s.discovered.includes(z) };
+  const cost = fusionCost(z);
+  if (s.light < cost) return { ok: false, reason: 'cost', z, need: cost };
+  return { ok: true, z, cost, discovered: !s.discovered.includes(z) };
 }
 
 export function fuse(s: State, from: number, to: number): FuseResult | null {
@@ -201,7 +201,7 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
   s.board[from] = 0;
   s.board[to] = res.z;
   s.fusions++;
-  addLight(s, res.delta);
+  s.light -= res.cost;
   if (res.discovered) {
     s.discovered.push(res.z);
     addLight(s, discoveryBonus(res.z));
@@ -260,8 +260,8 @@ export function apprenticeStep(s: State): [number, number] | null {
   for (const z of zs) {
     const cells = byZ.get(z)!;
     if (cells.length >= 2) {
-      fuse(s, cells[0], cells[1]);
-      return [cells[0], cells[1]];
+      const res = fuse(s, cells[0], cells[1]);
+      return res?.ok ? [cells[0], cells[1]] : null;
     }
   }
   return null;

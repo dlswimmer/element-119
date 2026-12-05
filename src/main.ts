@@ -150,7 +150,7 @@ function setPreview(i: number) {
   if (!res) return;
   const p = document.createElement('div');
   p.className = 'preview' + (res.ok ? '' : ' bad');
-  p.textContent = res.ok ? `→ ${el(res.z).symbol}` : res.reason === '119' ? '→ ???' : res.reason === 'balance' ? 'too small' : res.reason === 'stage' ? '🔒' : res.reason === 'cost' ? `${fmt(res.need!)}✦` : '✕';
+  p.textContent = res.ok ? `→ ${el(res.z).symbol} · ${fmt(res.cost)}` : res.reason === '119' ? '→ ???' : res.reason === 'balance' ? 'too small' : res.reason === 'stage' ? '🔒' : res.reason === 'cost' ? `need ${fmt(res.need!)}` : '✕';
   cell.append(p);
 }
 

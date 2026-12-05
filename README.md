@@ -9,7 +9,7 @@ A merge incremental where merging is literally fusion. Start with hydrogen, fuse
 - Drag one atom onto another (or tap one, then tap another) to fuse them. Protons add up: H + H → He, He + He → Be, H + He → Li.
 - Atoms only fuse with a partner at least half their size, so you can't just keep feeding hydrogen into one tile. Heavy elements need a pyramid of mid-sized atoms built in parallel on a tight board.
 - Your star's stage caps how heavy you can fuse. Ignite the next stage (helium burning, carbon burning, ... supernova, neutron star merger, particle accelerator) with light, once every element up to the current cap is discovered.
-- Every atom on the board gives off light. Balanced fusions up to iron release the most light; past iron, fusion costs light, as in real stars. Drop an atom on Release to turn it back into light.
+- Every atom on the board gives off light, and heavier atoms shine far brighter (light grows faster than Z). Every fusion costs light, more for heavier results and steeply more past iron, so fusing is an investment: a board full of heavy atoms pays it back. Drop an atom on Release to turn it back into light.
 - Each element in the Grimoire adds 5% to all light.
 - The first time you make an element you earn a discovery bonus, fill its slot in the periodic table and record it in the Grimoire.
 - Workshop upgrades: faster hydrogen condenser, luminosity, a stellar nursery that spawns heavier atoms, an apprentice who auto-fuses matching pairs, and a larger crucible.
