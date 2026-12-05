@@ -48,6 +48,7 @@ export interface State {
   apprenticePaused: boolean;
   apprenticeMax: number; // apprentice only fuses into elements up to this Z
   apprenticeFocus: ApprenticeFocus;
+  pureHydrogen: boolean; // condenser ignores the nursery and makes only hydrogen
   seen119: boolean;
   stage: number;
   boosts: BoostState;
@@ -81,7 +82,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Stellar nursery',
     max: 12,
     cost: (l) => Math.ceil(150 * 3 ** l),
-    describe: (l) => `New atoms average Z = ${spawnAverage(l).toFixed(2)}`,
+    describe: (l) => (l ? `New atoms range from H to Z = ${spawnMax(l)}, evenly mixed` : 'Condense heavier atoms alongside hydrogen'),
   },
   {
     id: 'apprentice',
@@ -108,8 +109,9 @@ export function spawnInterval(lvl: number): number {
 export function apprenticeInterval(lvl: number): number {
   return Math.max(2, 30 * 0.85 ** (lvl - 1));
 }
-export function spawnAverage(lvl: number): number {
-  return 1 + lvl * 0.25;
+/** Heaviest atom the nursery can condense. Spawns are spread evenly from H up to this. */
+export function spawnMax(lvl: number): number {
+  return 1 + Math.ceil(lvl / 2);
 }
 
 export function newState(): State {
@@ -132,6 +134,7 @@ export function newState(): State {
     apprenticePaused: false,
     apprenticeMax: IRON,
     apprenticeFocus: 'lightest',
+    pureHydrogen: false,
     seen119: false,
     stage: 0,
     boosts: { readyAt: {}, activeUntil: {} },
@@ -272,9 +275,8 @@ export function addLight(s: State, n: number) {
 }
 
 export function spawnZ(s: State): number {
-  const avg = spawnAverage(s.upgrades.nursery);
-  const base = Math.floor(avg);
-  return base + (Math.random() < avg - base ? 1 : 0);
+  if (s.pureHydrogen) return 1;
+  return 1 + Math.floor(Math.random() * spawnMax(s.upgrades.nursery));
 }
 
 /** Put one new atom on a random empty cell. Returns the cell index, or -1 if full. */
@@ -381,6 +383,7 @@ export function supernova(s: State): number {
     apprenticePaused: s.apprenticePaused,
     apprenticeMax: s.apprenticeMax,
     apprenticeFocus: s.apprenticeFocus,
+    pureHydrogen: s.pureHydrogen,
   });
   return gain;
 }

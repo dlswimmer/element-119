@@ -485,6 +485,7 @@ function renderAuto() {
       <div class="a-row"><div><b>Hydrogen condenser</b>
         <div class="u-desc">Adds an atom to the crucible every ${spawnInterval(s.upgrades.condenser).toFixed(1)}s.</div></div>
         ${toggleHTML('condenser', !s.paused)}</div>
+      ${s.upgrades.nursery > 0 ? `<div class="a-row a-setting"><span>Hydrogen only <span class="u-desc">(ignore the stellar nursery)</span></span>${toggleHTML('pureH', s.pureHydrogen)}</div>` : ''}
     </div>
     <div class="auto-card${hired ? '' : ' locked'}">
       <div class="a-row"><div><b>Apprentice</b>
@@ -508,6 +509,7 @@ autoEl.addEventListener('click', (ev) => {
   if (tg && !tg.disabled) {
     if (tg.dataset.toggle === 'condenser') s.paused = !s.paused;
     if (tg.dataset.toggle === 'apprentice') s.apprenticePaused = !s.apprenticePaused;
+    if (tg.dataset.toggle === 'pureH') s.pureHydrogen = !s.pureHydrogen;
   }
   if (target.closest('#pause-all') || tg) {
     save(s);
