@@ -17,9 +17,9 @@ A merge incremental where merging is literally fusion. Start with hydrogen, fuse
 - The Automation tab can pause the condenser and apprentice (or everything at once), and cap which elements the apprentice fuses into so it leaves your fuel alone.
 - Progress saves to the browser. You earn half your light rate while away, for up to 8 hours.
 
-## Prestige: supernova
+## Prestige: Nigredo
 
-Once every element up to iron is forged during silicon burning, you can **go supernova**. The board, light, upgrades and stages reset; the Grimoire stays. You earn one stardust per element forged that star (so pushing past iron pays more), and each stardust adds 2% light forever. Later stars go much faster. Layer 1 (Chemistry) will build on this.
+Once every element up to iron is forged during silicon burning, you can **begin the Nigredo** (first stage of the Great Work; internally `supernova`). The board, light, upgrades and stages reset; the Grimoire stays. You earn one prima materia per element forged that run (so pushing past iron pays more), and each adds 2% light forever. Later runs go much faster. Layer 1 (Chemistry) will build on this.
 
 ## Develop
 

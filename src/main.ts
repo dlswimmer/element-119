@@ -36,6 +36,17 @@ import {
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
+// Player-facing names for the first prestige (internally still "supernova" / "stardust").
+const PRESTIGE = {
+  name: 'Nigredo',
+  button: 'Begin the Nigredo',
+  currency: 'prima materia',
+  count: 'Nigredos performed',
+  blurb:
+    'The first stage of the Great Work: blacken the crucible, burn everything in it back to formless matter. The board, light, upgrades and stages reset; the Grimoire stays.',
+  done: (gain: number) => `The crucible blackens and falls silent. +${gain} prima materia. The Work begins again.`,
+};
+
 const devMode = initDevMode();
 const loaded = load();
 let s: State = loaded.state;
@@ -119,7 +130,7 @@ function onFuse(from: number, to: number) {
     toast(`New element: ${e.name} (${e.symbol}). +${fmt(discoveryBonus(res.z))} light`, 'good');
     if (LORE[res.z]) setTimeout(() => toast(LORE[res.z], 'arcane'), 700);
   } else if (res.discovered) {
-    toast(`${e.name} forged again this star. +${fmt(discoveryBonus(res.z))} light`, 'good');
+    toast(`${e.name} forged again this run. +${fmt(discoveryBonus(res.z))} light`, 'good');
   }
   renderBoard([to], res.discovered ? 'discover' : 'pop');
   renderTableCount();
@@ -180,7 +191,7 @@ function describeFusion(a: number, b: number) {
   const res = canFuse(a, b, s);
   if (!res) return idleInfo();
   const lhs = `${el(a).symbol} + ${el(b).symbol}`;
-  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.firstEver ? ' (new!)' : res.discovered ? ' (new this star)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
+  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.firstEver ? ' (new!)' : res.discovered ? ' (new this run)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
   const why =
     res.reason === '119' ? `${lhs} → ??? Something pushes back.`
     : res.reason === 'beyond' ? `${lhs} → Z ${res.z}. Nothing exists out there.`
@@ -321,23 +332,23 @@ function renderStage(force = false) {
       <p class="s-next">${req}</p>`;
   }
   const novaHTML = nova
-    ? `<div class="nova"><button id="supernova" class="nova-btn">Go supernova <span>+${stardustFor(s)} stardust</span></button>
-        <p class="s-next">Explode this star. The board, light, upgrades and stages reset; the Grimoire stays. One stardust per element forged this star, each worth +2% light forever. Push further first for more.</p></div>`
+    ? `<div class="nova"><button id="supernova" class="nova-btn">${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
+        <p class="s-next">${PRESTIGE.blurb} One ${PRESTIGE.currency} per element forged this run, each worth +2% light forever. Push further first for more.</p></div>`
     : s.stage >= SUPERNOVA_STAGE - 1
-      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning to go supernova.</p>`
+      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning to begin the ${PRESTIGE.name}.</p>`
       : '';
-  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · star ${s.supernovae + 1}` : ''}</div>
+  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
     <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}${novaHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
   if ((ev.target as HTMLElement).closest('#supernova')) {
     const gain = stardustFor(s);
-    if (!confirm(`Go supernova for ${gain} stardust?\n\nYour board, light, upgrades and stages reset. The Grimoire and stardust stay.`)) return;
+    if (!confirm(`${PRESTIGE.button} for ${gain} ${PRESTIGE.currency}?\n\nYour board, light, upgrades and stages reset. The Grimoire and ${PRESTIGE.currency} stay.`)) return;
     if (supernova(s)) {
       selected = -1;
       save(s);
       renderAll();
-      toast(`The star tears itself apart. +${gain} stardust. A new star gathers from the dust.`, 'arcane');
+      toast(PRESTIGE.done(gain), 'arcane');
     }
     return;
   }
@@ -524,7 +535,7 @@ function renderGrimoire() {
     <article class="page">
       <h3>Elements recorded</h3>
       <ul class="g-list">${entries.join('')}</ul>
-      <p class="stats">${s.supernovae ? `Supernovae: ${s.supernovae} · Stardust: ${fmt(s.stardust)} (+${Math.round((stardustBonus(s) - 1) * 100)}% light) · ` : ''}Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
+      <p class="stats">${s.supernovae ? `${PRESTIGE.count}: ${s.supernovae} · ${PRESTIGE.currency[0].toUpperCase() + PRESTIGE.currency.slice(1)}: ${fmt(s.stardust)} (+${Math.round((stardustBonus(s) - 1) * 100)}% light) · ` : ''}Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
       <button id="reset" class="danger">Erase the crucible and start over</button>
     </article>`;
   $('#reset').addEventListener('click', () => {
