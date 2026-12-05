@@ -81,8 +81,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: 'apprentice',
     name: 'Apprentice',
-    max: 12,
-    cost: (l) => Math.ceil(150 * 2.4 ** l),
+    max: 18,
+    cost: (l) => Math.ceil(300 * 2.8 ** l),
     describe: (l) =>
       l === 0
         ? 'Hire an apprentice to fuse matching pairs (up to iron) on their own'
@@ -101,7 +101,7 @@ export function spawnInterval(lvl: number): number {
   return Math.max(0.5, 4 * 0.9 ** lvl);
 }
 export function apprenticeInterval(lvl: number): number {
-  return Math.max(0.5, 8 * 0.8 ** (lvl - 1));
+  return Math.max(2, 30 * 0.85 ** (lvl - 1));
 }
 export function spawnAverage(lvl: number): number {
   return 1 + lvl * 0.35;
