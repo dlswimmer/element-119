@@ -217,3 +217,22 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .bar.paused > div { opacity: 0.25; }
 
 .g-stats { font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* automation */
+.auto { max-width: 640px; margin: 0 auto; display: grid; gap: 12px; }
+.auto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auto-head p { margin: 0; color: var(--quiet); font-size: 14px; }
+.auto-head .ignite { width: auto; margin: 0; white-space: nowrap; }
+.auto-card { background: var(--panel); border: 1px solid var(--panel-2); border-radius: var(--radius); padding: 12px 14px; }
+.auto-card.locked { opacity: 0.55; }
+.a-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.a-setting { margin-top: 10px; font-size: 14px; }
+.a-setting select { background: var(--panel-2); color: var(--ink); border: 1px solid #3a3150; border-radius: 6px; padding: 4px 6px; font: inherit; }
+.switch { flex: none; width: 46px; height: 26px; border-radius: 13px; border: 0; background: #4a4258; position: relative; padding: 0; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ddd; transition: left 0.15s; }
+.switch.on { background: var(--good); }
+.switch.on span { left: 23px; }
+.switch:disabled { opacity: 0.5; cursor: default; }
+#auto-flag { color: var(--gold); }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 480px) { .tab { padding: 10px 9px; font-size: 14px; white-space: nowrap; } }

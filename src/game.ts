@@ -41,6 +41,8 @@ export interface State {
   spawnClock: number;
   paused: boolean; // condenser paused by the player
   apprenticeClock: number;
+  apprenticePaused: boolean;
+  apprenticeMax: number; // apprentice only fuses into elements up to this Z
   seen119: boolean;
   stage: number;
   boosts: BoostState;
@@ -119,6 +121,8 @@ export function newState(): State {
     spawnClock: 0,
     paused: false,
     apprenticeClock: 0,
+    apprenticePaused: false,
+    apprenticeMax: IRON,
     seen119: false,
     stage: 0,
     boosts: { readyAt: {}, activeUntil: {} },
@@ -274,7 +278,7 @@ export function spawn(s: State): number {
 export function apprenticeStep(s: State): [number, number] | null {
   const byZ = new Map<number, number[]>();
   s.board.forEach((z, i) => {
-    if (z && z * 2 <= Math.min(IRON, ceiling(s))) {
+    if (z && z * 2 <= Math.min(IRON, ceiling(s), s.apprenticeMax)) {
       const list = byZ.get(z) ?? [];
       list.push(i);
       byZ.set(z, list);
@@ -313,6 +317,16 @@ function resize(s: State, size: number) {
   s.size = size;
 }
 
+/** True when any automation the player owns is paused. */
+export function anyPaused(s: State): boolean {
+  return s.paused || (s.upgrades.apprentice > 0 && s.apprenticePaused);
+}
+
+export function setAllPaused(s: State, paused: boolean) {
+  s.paused = paused;
+  s.apprenticePaused = paused;
+}
+
 /** Advance the simulation by dt seconds. Returns cells that changed by automation. */
 export function tick(s: State, dt: number): { spawned: number[]; apprenticed: number[] } {
   const spawned: number[] = [];
@@ -331,7 +345,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
     spawned.push(i);
   }
 
-  if (s.upgrades.apprentice > 0) {
+  if (s.upgrades.apprentice > 0 && !s.apprenticePaused) {
     s.apprenticeClock += dt;
     const ai = apprenticeInterval(s.upgrades.apprentice);
     while (s.apprenticeClock >= ai) {

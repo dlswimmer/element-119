@@ -1,5 +1,5 @@
 import './style.css';
-import { ELEMENTS, LORE, MAX_Z, el } from './elements';
+import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el } from './elements';
 import { BOOSTS, boostSource, claim, isActive, readyIn, type BoostId } from './boosts';
 import {
   STAGES,
@@ -22,6 +22,9 @@ import {
   totalRate,
   atomRate,
   fusionCost,
+  anyPaused,
+  setAllPaused,
+  apprenticeInterval,
   SAVE_KEY,
   type State,
 } from './game';
@@ -67,6 +70,7 @@ document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
     if (view === 'table') renderTable();
     if (view === 'grimoire') renderGrimoire();
+    if (view === 'auto') renderAuto();
   }),
 );
 
@@ -389,6 +393,7 @@ upgradesEl.addEventListener('click', (ev) => {
   if (!b) return;
   if (buy(s, b.dataset.id as never)) {
     renderUpgrades();
+    renderPause();
     if (b.dataset.id === 'expand') renderBoard();
   }
 });
@@ -418,6 +423,57 @@ function renderTable() {
   );
   $('#ptable').innerHTML = cells.join('');
 }
+
+// ---------- automation ----------
+const autoEl = $('#auto');
+function toggleHTML(id: string, on: boolean, disabled = false) {
+  return `<button class="switch${on ? ' on' : ''}" data-toggle="${id}" role="switch" aria-checked="${on}" ${disabled ? 'disabled' : ''}><span></span></button>`;
+}
+function renderAuto() {
+  const hired = s.upgrades.apprentice > 0;
+  const cap = Math.min(IRON_Z, ceiling(s));
+  const options = [];
+  for (let z = 2; z <= IRON_Z; z++)
+    options.push(`<option value="${z}" ${z === Math.min(s.apprenticeMax, IRON_Z) ? 'selected' : ''}>${el(z).name} (${z})${z > cap ? ' 🔒' : ''}</option>`);
+  autoEl.innerHTML = `
+    <div class="auto-head">
+      <p>Everything here runs on its own. Pause what you want to do by hand.</p>
+      <button id="pause-all" class="ignite">${anyPaused(s) ? '▶ Resume all' : '⏸ Pause all'}</button>
+    </div>
+    <div class="auto-card">
+      <div class="a-row"><div><b>Hydrogen condenser</b>
+        <div class="u-desc">Adds an atom to the crucible every ${spawnInterval(s.upgrades.condenser).toFixed(1)}s.</div></div>
+        ${toggleHTML('condenser', !s.paused)}</div>
+    </div>
+    <div class="auto-card${hired ? '' : ' locked'}">
+      <div class="a-row"><div><b>Apprentice</b>
+        <div class="u-desc">${hired ? `Fuses the lightest matching pair every ${apprenticeInterval(s.upgrades.apprentice).toFixed(1)}s, if you can afford it.` : 'Hire an apprentice in the Workshop to unlock.'}</div></div>
+        ${toggleHTML('apprentice', hired && !s.apprenticePaused, !hired)}</div>
+      ${hired ? `<label class="a-row a-setting">Only fuse into elements up to
+        <select id="appr-max">${options.join('')}</select></label>
+        <div class="u-desc">Lower this to protect atoms you're saving as fuel.</div>` : ''}
+    </div>`;
+}
+autoEl.addEventListener('click', (ev) => {
+  const target = ev.target as HTMLElement;
+  if (target.closest('#pause-all')) setAllPaused(s, !anyPaused(s));
+  const tg = target.closest<HTMLButtonElement>('[data-toggle]');
+  if (tg && !tg.disabled) {
+    if (tg.dataset.toggle === 'condenser') s.paused = !s.paused;
+    if (tg.dataset.toggle === 'apprentice') s.apprenticePaused = !s.apprenticePaused;
+  }
+  if (target.closest('#pause-all') || tg) {
+    save(s);
+    renderPause();
+  }
+});
+autoEl.addEventListener('change', (ev) => {
+  const sel = ev.target as HTMLSelectElement;
+  if (sel.id === 'appr-max') {
+    s.apprenticeMax = Number(sel.value);
+    save(s);
+  }
+});
 
 // ---------- grimoire ----------
 function renderGrimoire() {
@@ -461,6 +517,8 @@ const pauseEl = $<HTMLButtonElement>('#pause');
 function renderPause() {
   pauseEl.textContent = s.paused ? '▶ Resume' : '⏸ Pause';
   pauseEl.classList.toggle('on', s.paused);
+  $('#auto-flag').textContent = anyPaused(s) ? '⏸' : '';
+  if (view === 'auto') renderAuto();
 }
 pauseEl.addEventListener('click', () => {
   s.paused = !s.paused;
