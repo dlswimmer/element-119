@@ -16,9 +16,9 @@ export interface Stage {
 /** Each stage raises the heaviest element fusion can reach, loosely following real nucleosynthesis. */
 export const STAGES: Stage[] = [
   { name: 'Hydrogen burning', ceiling: 2, cost: 0, fuel: 1, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
-  { name: 'Helium burning', ceiling: 8, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
-  { name: 'Carbon burning', ceiling: 12, cost: 8000, fuel: 6, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
-  { name: 'Oxygen burning', ceiling: 16, cost: 2e5, fuel: 8, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Helium burning', ceiling: 7, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium fuses into lithium through nitrogen.' },
+  { name: 'Carbon burning', ceiling: 11, cost: 8000, fuel: 6, blurb: 'Carbon ignites, forging oxygen, fluorine, neon and sodium.' },
+  { name: 'Oxygen burning', ceiling: 17, cost: 2e5, fuel: 8, blurb: 'Oxygen burns into magnesium through chlorine.' },
   { name: 'Silicon burning', ceiling: 26, cost: 3e6, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron.' },
   { name: 'Weak s-process', ceiling: 40, cost: 3e7, fuel: 26, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
   { name: 'Main s-process', ceiling: 83, cost: 3e8, fuel: 26, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
