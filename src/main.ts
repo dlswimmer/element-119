@@ -1,6 +1,6 @@
 import './style.css';
 import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el, shadeStyle } from './elements';
-import { BOOSTS, boostSource, claim, isActive, readyIn, type BoostId } from './boosts';
+import { BOOSTS, boostSource, claim, initDevMode, isActive, readyIn, type BoostId } from './boosts';
 import {
   STAGES,
   UPGRADES,
@@ -31,6 +31,7 @@ import {
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
+const devMode = initDevMode();
 const loaded = load();
 let s: State = loaded.state;
 
@@ -336,18 +337,16 @@ function clock(ms: number): string {
 }
 function renderBoosts() {
   const now = Date.now();
-  if (s.stage < 1) {
-    boostsEl.innerHTML = '<p class="s-next">Rituals awaken once you ignite helium burning.</p>';
-    return;
-  }
+  const src = boostSource();
+  if (!src) return;
   boostsEl.innerHTML = BOOSTS.map((d) => {
     const active = isActive(s.boosts, d.id, now);
-    const wait = readyIn(s.boosts, d.id, now);
+    const wait = src.ignoreCooldown ? 0 : readyIn(s.boosts, d.id, now);
     const status = active
       ? `<span class="b-active">active · ${clock((s.boosts.activeUntil[d.id] ?? 0) - now)}</span>`
       : wait
         ? `<span class="b-wait">ready in ${clock(wait)}</span>`
-        : `<span class="b-ready">${boostSource().label}</span>`;
+        : `<span class="b-ready">${src.label}</span>`;
     return `<button class="boost${active ? ' on' : ''}" data-id="${d.id}" ${wait ? 'disabled' : ''}>
       <div class="u-head"><span class="u-name">${d.name}</span>${status}</div>
       <div class="u-desc">${d.effect}</div></button>`;
@@ -355,6 +354,7 @@ function renderBoosts() {
 }
 let boostKey = '';
 function refreshBoosts() {
+  if (!boostSource()) return;
   const now = Date.now();
   const key = s.stage + ':' + BOOSTS.map((d) => `${Math.ceil(readyIn(s.boosts, d.id, now) / 1000)}|${Math.ceil(((s.boosts.activeUntil[d.id] ?? 0) - now) / 1000)}`).join(',');
   if (key !== boostKey) {
@@ -592,6 +592,9 @@ function renderAll() {
   if (view === 'grimoire') renderGrimoire();
 }
 
+// Rituals only exist in dev mode or with an ad source
+document.querySelector('#rituals')!.toggleAttribute('hidden', !boostSource());
+if (devMode) toast('Dev mode: rituals are free and ignore cooldowns. Open with ?dev=0 to turn off.', 'arcane');
 renderAll();
 if (loaded.offlineGain)
   toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light`, 'good');

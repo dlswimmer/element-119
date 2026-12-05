@@ -3,10 +3,11 @@ import { addLight, flareMultiplier, spawn, totalRate, type State } from './game'
 /**
  * Boosts ("rituals") are optional, time-limited rewards.
  *
- * How a boost is earned is decided by a BoostSource. Today every boost is free on a
- * cooldown (FreeCooldownSource). To gate boosts behind a rewarded ad later, write a
- * source whose `earn` shows the ad and resolves true only when the player finished it,
- * then pass it to setBoostSource(). Nothing else needs to change.
+ * Rituals are NOT part of normal play. They only appear when a BoostSource is set:
+ *  - DevSource: enabled by opening the game with ?dev=1 (remembered; ?dev=0 turns it off).
+ *    Free and ignores cooldowns, for testing.
+ *  - A rewarded-ad source, if ads are ever added: write a source whose `earn` shows the
+ *    ad and resolves true only when the player finished it, then pass it to setBoostSource().
  */
 export type BoostId = 'flare' | 'wind' | 'dilation';
 
@@ -66,21 +67,35 @@ export function newBoostState(): BoostState {
 export interface BoostSource {
   /** Human label for the claim button, e.g. "Perform" or "Watch ad". */
   label: string;
+  /** Skip cooldowns (dev only). */
+  ignoreCooldown?: boolean;
   /** Resolve true if the player earned the boost. */
   earn(boost: BoostDef): Promise<boolean>;
 }
 
-export const FreeCooldownSource: BoostSource = {
-  label: 'Perform',
+export const DevSource: BoostSource = {
+  label: 'Dev: claim',
+  ignoreCooldown: true,
   earn: async () => true,
 };
 
-let source: BoostSource = FreeCooldownSource;
-export function setBoostSource(src: BoostSource) {
+let source: BoostSource | null = null;
+export function setBoostSource(src: BoostSource | null) {
   source = src;
 }
-export function boostSource(): BoostSource {
+export function boostSource(): BoostSource | null {
   return source;
+}
+
+const DEV_KEY = 'element119.dev';
+/** Read ?dev=1 / ?dev=0 from the URL, remember it, and install the dev source if on. */
+export function initDevMode(): boolean {
+  const flag = new URLSearchParams(location.search).get('dev');
+  if (flag === '1') localStorage.setItem(DEV_KEY, '1');
+  if (flag === '0') localStorage.removeItem(DEV_KEY);
+  const on = localStorage.getItem(DEV_KEY) === '1';
+  if (on) setBoostSource(DevSource);
+  return on;
 }
 
 export function isActive(b: BoostState, id: BoostId, now = Date.now()): boolean {
@@ -94,7 +109,8 @@ export function readyIn(b: BoostState, id: BoostId, now = Date.now()): number {
 /** Try to claim a boost. Returns a message for the player, or null if it was not claimed. */
 export async function claim(s: State, id: BoostId): Promise<string | null> {
   const def = BOOSTS.find((d) => d.id === id)!;
-  if (readyIn(s.boosts, id) > 0) return null;
+  if (!source) return null;
+  if (!source.ignoreCooldown && readyIn(s.boosts, id) > 0) return null;
   if (!(await source.earn(def))) return null;
   const now = Date.now();
   s.boosts.readyAt[id] = now + def.cooldownMs;
