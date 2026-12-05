@@ -480,6 +480,12 @@ boostsEl.addEventListener('click', async (ev) => {
 });
 
 // ---------- upgrades ----------
+/** "Now: X → Next: Y" line shared by every upgrade card. */
+function effectHTML(effect: (l: number) => string, lvl: number, maxed: boolean): string {
+  const now = effect(lvl);
+  const next = maxed ? '' : effect(lvl + 1);
+  return `<div class="u-eff">${now ? `<span>Now: <b>${now}</b></span>` : ''}${now && next ? '<span class="arrow">→</span>' : ''}${next ? `<span>Next: <b>${next}</b></span>` : ''}</div>`;
+}
 const upgradesEl = $('#upgrades');
 function renderUpgrades() {
   upgradesEl.innerHTML = UPGRADES.map((u) => {
@@ -488,7 +494,8 @@ function renderUpgrades() {
     const cost = u.cost(lvl);
     return `<button class="upgrade" data-id="${u.id}" ${maxed || s.light < cost ? 'disabled' : ''}>
       <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
-      <div class="u-desc">${u.describe(lvl)}${u.id === 'nursery' && lvl && spawnMax(lvl) > ceiling(s) ? `. ${STAGES[s.stage].name} holds them to ${el(ceiling(s)).name} for now` : ''}</div>
+      <div class="u-desc">${u.blurb}${u.id === 'nursery' && lvl && spawnMax(lvl) > ceiling(s) ? `. ${STAGES[s.stage].name} holds them to ${el(ceiling(s)).name} for now` : ''}</div>
+      ${effectHTML(u.effect, lvl, maxed)}
       <div class="u-cost">${maxed ? '' : `${fmt(cost)} light`}</div>
     </button>`;
   }).join('');
@@ -760,7 +767,8 @@ function renderAlembicUpgrades() {
     const cost = u.cost(lvl);
     return `<button class="upgrade" data-aid="${u.id}" ${maxed || a.essence < cost ? 'disabled' : ''}>
       <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
-      <div class="u-desc">${u.describe(lvl)}</div>
+      <div class="u-desc">${u.blurb}</div>
+      ${effectHTML(u.effect, lvl, maxed)}
       <div class="u-cost">${maxed ? '' : `${fmt(cost)} essence`}</div>
     </button>`;
   }).join('');

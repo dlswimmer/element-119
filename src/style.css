@@ -318,3 +318,7 @@ html, body { overscroll-behavior: none; }
 .notes li .n-name { font-weight: 600; }
 .notes li .n-how { color: var(--quiet); }
 .notes li.done .n-name::before { content: '\2713  '; color: var(--good); }
+
+.u-eff { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; color: var(--quiet); margin-top: 3px; }
+.u-eff b { color: var(--ink); font-weight: 600; }
+.u-eff .arrow { color: var(--gold); }
