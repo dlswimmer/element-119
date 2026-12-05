@@ -1,5 +1,6 @@
 import './style.css';
 import { ELEMENTS, LORE, MAX_Z, el } from './elements';
+import { BOOSTS, boostSource, claim, isActive, readyIn, type BoostId } from './boosts';
 import {
   STAGES,
   UPGRADES,
@@ -304,6 +305,55 @@ stageEl.addEventListener('click', (ev) => {
   }
 });
 
+// ---------- boosts (rituals) ----------
+const boostsEl = $('#boosts');
+function clock(ms: number): string {
+  const sec = Math.ceil(ms / 1000);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const ss = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+function renderBoosts() {
+  const now = Date.now();
+  if (s.stage < 1) {
+    boostsEl.innerHTML = '<p class="s-next">Rituals awaken once you ignite helium burning.</p>';
+    return;
+  }
+  boostsEl.innerHTML = BOOSTS.map((d) => {
+    const active = isActive(s.boosts, d.id, now);
+    const wait = readyIn(s.boosts, d.id, now);
+    const status = active
+      ? `<span class="b-active">active · ${clock((s.boosts.activeUntil[d.id] ?? 0) - now)}</span>`
+      : wait
+        ? `<span class="b-wait">ready in ${clock(wait)}</span>`
+        : `<span class="b-ready">${boostSource().label}</span>`;
+    return `<button class="boost${active ? ' on' : ''}" data-id="${d.id}" ${wait ? 'disabled' : ''}>
+      <div class="u-head"><span class="u-name">${d.name}</span>${status}</div>
+      <div class="u-desc">${d.effect}</div></button>`;
+  }).join('');
+}
+let boostKey = '';
+function refreshBoosts() {
+  const now = Date.now();
+  const key = s.stage + ':' + BOOSTS.map((d) => `${Math.ceil(readyIn(s.boosts, d.id, now) / 1000)}|${Math.ceil(((s.boosts.activeUntil[d.id] ?? 0) - now) / 1000)}`).join(',');
+  if (key !== boostKey) {
+    boostKey = key;
+    renderBoosts();
+  }
+}
+boostsEl.addEventListener('click', async (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.boost');
+  if (!b || b.disabled) return;
+  const msg = await claim(s, b.dataset.id as BoostId);
+  if (!msg) return;
+  toast(msg, 'arcane');
+  save(s);
+  renderBoard();
+  renderTableCount();
+  refreshBoosts();
+});
+
 // ---------- upgrades ----------
 const upgradesEl = $('#upgrades');
 function renderUpgrades() {
@@ -411,6 +461,7 @@ function frame(now: number) {
     lastUpgradeRefresh = now;
     refreshUpgradeAffordability();
     renderStage();
+    refreshBoosts();
   }
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
@@ -435,6 +486,7 @@ window.addEventListener('pagehide', () => save(s));
 function renderAll() {
   renderBoard();
   renderStage(true);
+  renderBoosts();
   renderUpgrades();
   renderTableCount();
   if (view === 'table') renderTable();

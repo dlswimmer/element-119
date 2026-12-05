@@ -1,4 +1,5 @@
 import { IRON, MAX_Z } from './elements';
+import type { BoostState } from './boosts';
 
 export const SAVE_KEY = 'element119.save.v1';
 export const OFFLINE_CAP_SEC = 8 * 3600;
@@ -41,6 +42,7 @@ export interface State {
   apprenticeClock: number;
   seen119: boolean;
   stage: number;
+  boosts: BoostState;
 }
 
 export interface UpgradeDef {
@@ -117,6 +119,7 @@ export function newState(): State {
     apprenticeClock: 0,
     seen119: false,
     stage: 0,
+    boosts: { readyAt: {}, activeUntil: {} },
   };
 }
 
@@ -127,7 +130,12 @@ export function grimoireBonus(s: State): number {
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 1.5 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s);
+  return 0.05 * z ** 1.5 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s) * flareMultiplier(s);
+}
+
+/** Solar flare boost doubles all light while active. */
+export function flareMultiplier(s: State, now = Date.now()): number {
+  return (s.boosts?.activeUntil.flare ?? 0) > now ? 2 : 1;
 }
 
 export function totalRate(s: State): number {
@@ -341,7 +349,7 @@ export function load(): { state: State; offlineGain: number; offlineSec: number 
     /* corrupt save: start fresh */
   }
   const offlineSec = Math.min(OFFLINE_CAP_SEC, Math.max(0, (Date.now() - state.lastSeen) / 1000));
-  const offlineGain = offlineSec > 30 ? totalRate(state) * offlineSec * OFFLINE_RATE : 0;
+  const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE : 0;
   if (offlineGain) addLight(state, offlineGain);
   state.lastSeen = Date.now();
   return { state, offlineGain, offlineSec };

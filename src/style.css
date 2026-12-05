@@ -194,3 +194,17 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .c-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--quiet); margin-bottom: 4px; }
 .c-label #spawn-eta { font-variant-numeric: tabular-nums; }
 .bar.full > div { background: var(--bad); }
+
+/* rituals */
+.boosts { margin-bottom: 18px; }
+.boost {
+  display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 10px 12px;
+  background: #221b30; border: 1px solid #4a3866; border-radius: var(--radius);
+}
+.boost:not(:disabled):hover { border-color: var(--arcane); }
+.boost:disabled { cursor: default; }
+.boost.on { box-shadow: 0 0 12px -2px var(--arcane); }
+.b-ready { color: var(--arcane); font-weight: 600; font-size: 13px; }
+.b-wait { color: var(--quiet); font-weight: normal; font-size: 13px; }
+.b-active { color: var(--gold); font-weight: normal; font-size: 13px; }
+.shop > h2:not(:first-child) { margin-top: 4px; }
