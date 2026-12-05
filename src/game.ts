@@ -3,7 +3,7 @@ import type { BoostState } from './boosts';
 
 export const SAVE_KEY = 'element119.save.v1';
 export const OFFLINE_CAP_SEC = 8 * 3600;
-export const OFFLINE_RATE = 0.5;
+export const OFFLINE_RATE = 0.25;
 
 export interface Stage {
   name: string;
@@ -15,13 +15,13 @@ export interface Stage {
 /** Each stage raises the heaviest element fusion can reach, loosely following real nucleosynthesis. */
 export const STAGES: Stage[] = [
   { name: 'Hydrogen burning', ceiling: 2, cost: 0, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
-  { name: 'Helium burning', ceiling: 8, cost: 25, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
-  { name: 'Carbon burning', ceiling: 12, cost: 1500, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
-  { name: 'Oxygen burning', ceiling: 16, cost: 15000, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
-  { name: 'Silicon burning', ceiling: 26, cost: 60000, blurb: 'The last days of a massive star. Everything burns down to iron.' },
+  { name: 'Helium burning', ceiling: 8, cost: 50, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
+  { name: 'Carbon burning', ceiling: 12, cost: 5000, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
+  { name: 'Oxygen burning', ceiling: 16, cost: 5e5, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Silicon burning', ceiling: 26, cost: 1e7, blurb: 'The last days of a massive star. Everything burns down to iron.' },
   { name: 'Weak s-process', ceiling: 40, cost: 5e5, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
   { name: 'Main s-process', ceiling: 83, cost: 1e7, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
-  { name: 'Supernova', ceiling: 92, cost: 1e8, blurb: 'The star collapses and explodes. In seconds it forges thorium and uranium.' },
+  { name: 'Rapid neutron capture', ceiling: 92, cost: 1e8, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium and uranium.' },
   { name: 'Neutron star merger', ceiling: 100, cost: 1e9, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
   { name: 'Particle accelerator', ceiling: 118, cost: 1e10, blurb: 'No star makes these. People do, a few atoms at a time.' },
 ];
@@ -35,7 +35,10 @@ export interface State {
   size: number;
   board: number[]; // 0 = empty, otherwise atomic number
   upgrades: Record<UpgradeId, number>;
-  discovered: number[]; // atomic numbers, in discovery order
+  discovered: number[]; // Grimoire: every element ever made, kept across supernovae
+  runFound: number[]; // elements made in this run (gates stages, resets on supernova)
+  stardust: number; // prestige currency from supernovae
+  supernovae: number;
   fusions: number;
   lastSeen: number;
   spawnClock: number;
@@ -68,14 +71,14 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'luminosity',
     name: 'Luminosity',
     max: 60,
-    cost: (l) => Math.ceil(25 * 1.7 ** l),
-    describe: (l) => `+${Math.round(l * 30)}% light from every atom`,
+    cost: (l) => Math.ceil(30 * 2.2 ** l),
+    describe: (l) => `+${Math.round(l * 20)}% light from every atom`,
   },
   {
     id: 'nursery',
     name: 'Stellar nursery',
-    max: 15,
-    cost: (l) => Math.ceil(60 * 2.1 ** l),
+    max: 12,
+    cost: (l) => Math.ceil(150 * 3 ** l),
     describe: (l) => `New atoms average Z = ${spawnAverage(l).toFixed(2)}`,
   },
   {
@@ -92,7 +95,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'expand',
     name: 'Larger crucible',
     max: 3,
-    cost: (l) => Math.ceil(400 * 8 ** l),
+    cost: (l) => Math.ceil(2000 * 10 ** l),
     describe: (l) => `Board is ${5 + l}×${5 + l}`,
   },
 ];
@@ -104,7 +107,7 @@ export function apprenticeInterval(lvl: number): number {
   return Math.max(2, 30 * 0.85 ** (lvl - 1));
 }
 export function spawnAverage(lvl: number): number {
-  return 1 + lvl * 0.35;
+  return 1 + lvl * 0.25;
 }
 
 export function newState(): State {
@@ -116,6 +119,9 @@ export function newState(): State {
     board: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
     upgrades: { condenser: 0, nursery: 0, luminosity: 0, apprentice: 0, expand: 0 },
     discovered: [1],
+    runFound: [1],
+    stardust: 0,
+    supernovae: 0,
     fusions: 0,
     lastSeen: Date.now(),
     spawnClock: 0,
@@ -134,9 +140,14 @@ export function grimoireBonus(s: State): number {
   return 1 + 0.05 * s.discovered.length;
 }
 
+/** Each stardust adds 2% to all light, permanently. */
+export function stardustBonus(s: State): number {
+  return 1 + 0.02 * s.stardust;
+}
+
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 1.5 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s) * flareMultiplier(s);
+  return 0.05 * z ** 1.5 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * flareMultiplier(s);
 }
 
 /** Solar flare boost doubles all light while active. */
@@ -171,7 +182,7 @@ export function ceiling(s: State): number {
 
 /** Elements up to the current ceiling that have not been discovered yet. */
 export function missingForNextStage(s: State): number[] {
-  const found = new Set(s.discovered);
+  const found = new Set(s.runFound);
   const out: number[] = [];
   for (let z = 1; z <= ceiling(s); z++) if (!found.has(z)) out.push(z);
   return out;
@@ -200,11 +211,11 @@ export function ignite(s: State): number {
 }
 
 export function discoveryBonus(z: number): number {
-  return z * z;
+  return 3 * z;
 }
 
 export type FuseResult =
-  | { ok: true; z: number; cost: number; discovered: boolean }
+  | { ok: true; z: number; cost: number; discovered: boolean; firstEver: boolean }
   | { ok: false; reason: 'beyond' | '119' | 'cost' | 'balance' | 'stage'; z: number; need?: number };
 
 export function canFuse(a: number, b: number, s: State): FuseResult | null {
@@ -216,7 +227,7 @@ export function canFuse(a: number, b: number, s: State): FuseResult | null {
   if (z > ceiling(s)) return { ok: false, reason: 'stage', z };
   const cost = fusionCost(z);
   if (s.light < cost) return { ok: false, reason: 'cost', z, need: cost };
-  return { ok: true, z, cost, discovered: !s.discovered.includes(z) };
+  return { ok: true, z, cost, discovered: !s.runFound.includes(z), firstEver: !s.discovered.includes(z) };
 }
 
 export function fuse(s: State, from: number, to: number): FuseResult | null {
@@ -231,9 +242,10 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
   s.fusions++;
   s.light -= res.cost;
   if (res.discovered) {
-    s.discovered.push(res.z);
+    s.runFound.push(res.z);
     addLight(s, discoveryBonus(res.z));
   }
+  if (res.firstEver) s.discovered.push(res.z);
   return res;
 }
 
@@ -270,6 +282,7 @@ export function spawn(s: State): number {
   const i = empty[Math.floor(Math.random() * empty.length)];
   const z = Math.min(ceiling(s), spawnZ(s));
   s.board[i] = z;
+  if (!s.runFound.includes(z)) s.runFound.push(z);
   if (!s.discovered.includes(z)) s.discovered.push(z);
   return i;
 }
@@ -315,6 +328,39 @@ function resize(s: State, size: number) {
     for (let c = 0; c < oldSize; c++) board[r * size + c] = old[r * oldSize + c];
   s.board = board;
   s.size = size;
+}
+
+// ---------- prestige: supernova ----------
+export const SUPERNOVA_STAGE = 4; // silicon burning
+export const SUPERNOVA_Z = IRON;
+
+/** A supernova is possible once every element up to iron has been forged this run. */
+export function canSupernova(s: State): boolean {
+  if (s.stage < SUPERNOVA_STAGE) return false;
+  for (let z = 1; z <= SUPERNOVA_Z; z++) if (!s.runFound.includes(z)) return false;
+  return true;
+}
+
+/** Stardust earned now: one per element forged this run, so pushing past iron pays more. */
+export function stardustFor(s: State): number {
+  return s.runFound.filter((z) => z <= MAX_Z).length;
+}
+
+/** Explode the star: reset the run, keep the Grimoire, stardust and settings. Returns stardust gained. */
+export function supernova(s: State): number {
+  if (!canSupernova(s)) return 0;
+  const gain = stardustFor(s);
+  const fresh = newState();
+  Object.assign(s, {
+    ...fresh,
+    discovered: s.discovered,
+    stardust: s.stardust + gain,
+    supernovae: s.supernovae + 1,
+    boosts: s.boosts,
+    apprenticePaused: s.apprenticePaused,
+    apprenticeMax: s.apprenticeMax,
+  });
+  return gain;
 }
 
 /** True when any automation the player owns is paused. */
@@ -374,7 +420,11 @@ export function load(): { state: State; offlineGain: number; offlineSec: number 
   let state = newState();
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) state = { ...newState(), ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      state = { ...newState(), ...saved };
+      if (!saved.runFound) state.runFound = [...state.discovered]; // saves from before supernovae
+    }
   } catch {
     /* corrupt save: start fresh */
   }

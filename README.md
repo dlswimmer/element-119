@@ -17,12 +17,17 @@ A merge incremental where merging is literally fusion. Start with hydrogen, fuse
 - The Automation tab can pause the condenser and apprentice (or everything at once), and cap which elements the apprentice fuses into so it leaves your fuel alone.
 - Progress saves to the browser. You earn half your light rate while away, for up to 8 hours.
 
+## Prestige: supernova
+
+Once every element up to iron is forged during silicon burning, you can **go supernova**. The board, light, upgrades and stages reset; the Grimoire stays. You earn one stardust per element forged that star (so pushing past iron pays more), and each stardust adds 2% light forever. Later stars go much faster. Layer 1 (Chemistry) will build on this.
+
 ## Develop
 
 ```sh
 npm install
 npm run dev     # local dev server
 npm run build   # type-check and build to dist/
+npm run sim -- casual 15 4 3 14 3   # pacing sim: 15-min sessions, 4/day, a move every 3s, 14 days, 3 supernovae
 ```
 
 Pushing to `main` builds and deploys to GitHub Pages via `.github/workflows/deploy.yml`.

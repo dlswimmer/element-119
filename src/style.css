@@ -248,3 +248,14 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 .tile .sym { margin-top: 10%; }
 .pt .z { font-size: clamp(7px, 24cqi, 12px); font-weight: 600; opacity: 0.95; }
+
+/* supernova prestige */
+.nova { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #4a3d22; }
+.nova-btn {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 12px; font-weight: 700;
+  border: 0; border-radius: var(--radius); color: #1b0f05;
+  background: linear-gradient(90deg, #ffd27a, #ff8a5c 60%, #c86bff); box-shadow: 0 0 18px -4px #ff8a5c;
+}
+.nova-btn span { font-weight: 600; font-size: 13px; }
+.nova-hint { font-style: italic; }
+.pt.found.remembered { opacity: 0.45; }

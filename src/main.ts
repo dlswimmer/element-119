@@ -10,6 +10,11 @@ import {
   missingForNextStage,
   fuelCount,
   fuelZ,
+  canSupernova,
+  stardustFor,
+  stardustBonus,
+  supernova,
+  SUPERNOVA_STAGE,
   release,
   canFuse,
   discoveryBonus,
@@ -110,9 +115,11 @@ function onFuse(from: number, to: number) {
     return;
   }
   const e = el(res.z);
-  if (res.discovered) {
+  if (res.firstEver) {
     toast(`New element: ${e.name} (${e.symbol}). +${fmt(discoveryBonus(res.z))} light`, 'good');
     if (LORE[res.z]) setTimeout(() => toast(LORE[res.z], 'arcane'), 700);
+  } else if (res.discovered) {
+    toast(`${e.name} forged again this star. +${fmt(discoveryBonus(res.z))} light`, 'good');
   }
   renderBoard([to], res.discovered ? 'discover' : 'pop');
   renderTableCount();
@@ -173,7 +180,7 @@ function describeFusion(a: number, b: number) {
   const res = canFuse(a, b, s);
   if (!res) return idleInfo();
   const lhs = `${el(a).symbol} + ${el(b).symbol}`;
-  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.discovered ? ' (new!)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
+  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.firstEver ? ' (new!)' : res.discovered ? ' (new this star)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
   const why =
     res.reason === '119' ? `${lhs} → ??? Something pushes back.`
     : res.reason === 'beyond' ? `${lhs} → Z ${res.z}. Nothing exists out there.`
@@ -295,7 +302,8 @@ function renderStage(force = false) {
   const missing = missingForNextStage(s);
   const affordable = next ? s.light >= next.cost : false;
   const fuel = fuelCount(s);
-  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}`;
+  const nova = canSupernova(s);
+  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${nova ? stardustFor(s) : 0}`;
   if (!force && key === stageKey) return;
   stageKey = key;
   let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
@@ -312,10 +320,27 @@ function renderStage(force = false) {
       <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
       <p class="s-next">${req}</p>`;
   }
-  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}</div>
-    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}`;
+  const novaHTML = nova
+    ? `<div class="nova"><button id="supernova" class="nova-btn">Go supernova <span>+${stardustFor(s)} stardust</span></button>
+        <p class="s-next">Explode this star. The board, light, upgrades and stages reset; the Grimoire stays. One stardust per element forged this star, each worth +2% light forever. Push further first for more.</p></div>`
+    : s.stage >= SUPERNOVA_STAGE - 1
+      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning to go supernova.</p>`
+      : '';
+  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · star ${s.supernovae + 1}` : ''}</div>
+    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}${novaHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
+  if ((ev.target as HTMLElement).closest('#supernova')) {
+    const gain = stardustFor(s);
+    if (!confirm(`Go supernova for ${gain} stardust?\n\nYour board, light, upgrades and stages reset. The Grimoire and stardust stay.`)) return;
+    if (supernova(s)) {
+      selected = -1;
+      save(s);
+      renderAll();
+      toast(`The star tears itself apart. +${gain} stardust. A new star gathers from the dust.`, 'arcane');
+    }
+    return;
+  }
   if (!(ev.target as HTMLElement).closest('#ignite')) return;
   const burned = ignite(s);
   if (burned) {
@@ -411,10 +436,12 @@ function renderTableCount() {
 }
 function renderTable() {
   const found = new Set(s.discovered);
+  const thisRun = new Set(s.runFound);
   const cells = ELEMENTS.map((e) => {
     const has = found.has(e.z);
+    const remembered = has && !thisRun.has(e.z);
     const sealed = !has && e.z > ceiling(s);
-    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col};${has ? shadeStyle(e) : ''}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
+    return `<div class="pt ${has ? `fam-${e.family} found${remembered ? ' remembered' : ''}` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col};${has ? shadeStyle(e) : ''}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
       <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
   });
   cells.push(
@@ -497,7 +524,7 @@ function renderGrimoire() {
     <article class="page">
       <h3>Elements recorded</h3>
       <ul class="g-list">${entries.join('')}</ul>
-      <p class="stats">Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
+      <p class="stats">${s.supernovae ? `Supernovae: ${s.supernovae} · Stardust: ${fmt(s.stardust)} (+${Math.round((stardustBonus(s) - 1) * 100)}% light) · ` : ''}Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
       <button id="reset" class="danger">Erase the crucible and start over</button>
     </article>`;
   $('#reset').addEventListener('click', () => {
