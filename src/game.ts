@@ -60,8 +60,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: 'condenser',
     name: 'Hydrogen condenser',
-    max: 25,
-    cost: (l) => Math.ceil(10 * 1.55 ** l),
+    max: 22,
+    cost: (l) => Math.ceil(10 * 2.3 ** l),
     describe: (l) => `Condenses an atom every ${spawnInterval(l).toFixed(1)}s`,
   },
   {
@@ -98,7 +98,7 @@ export const UPGRADES: UpgradeDef[] = [
 ];
 
 export function spawnInterval(lvl: number): number {
-  return Math.max(0.25, 4 * 0.85 ** lvl);
+  return Math.max(0.5, 4 * 0.9 ** lvl);
 }
 export function apprenticeInterval(lvl: number): number {
   return Math.max(0.5, 8 * 0.8 ** (lvl - 1));
