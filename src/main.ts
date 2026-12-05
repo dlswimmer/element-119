@@ -8,6 +8,8 @@ import {
   ceiling,
   ignite,
   missingForNextStage,
+  fuelCount,
+  fuelZ,
   release,
   canFuse,
   discoveryBonus,
@@ -285,7 +287,8 @@ function renderStage(force = false) {
   const next = STAGES[s.stage + 1];
   const missing = missingForNextStage(s);
   const affordable = next ? s.light >= next.cost : false;
-  const key = `${s.stage}|${missing.length}|${affordable}`;
+  const fuel = fuelCount(s);
+  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}`;
   if (!force && key === stageKey) return;
   stageKey = key;
   let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
@@ -295,8 +298,10 @@ function renderStage(force = false) {
           .slice(0, 6)
           .map((z) => el(z).symbol)
           .join(', ')}${missing.length > 6 ? ` +${missing.length - 6} more` : ''}.`
-      : `Forges up to ${el(next.ceiling).name}.`;
-    nextHTML = `<button id="ignite" class="ignite" ${missing.length || !affordable ? 'disabled' : ''}>
+      : fuel
+        ? `Burns all ${fuel} ${el(fuelZ(s)).name} on the board as fuel. Forges up to ${el(next.ceiling).name}.`
+        : `Needs ${el(fuelZ(s)).name} on the board to burn as fuel. Forges up to ${el(next.ceiling).name}.`;
+    nextHTML = `<button id="ignite" class="ignite" ${missing.length || !affordable || !fuel ? 'disabled' : ''}>
       <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
       <p class="s-next">${req}</p>`;
   }
@@ -305,8 +310,10 @@ function renderStage(force = false) {
 }
 stageEl.addEventListener('click', (ev) => {
   if (!(ev.target as HTMLElement).closest('#ignite')) return;
-  if (ignite(s)) {
-    toast(`${STAGES[s.stage].name} ignites. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+  const burned = ignite(s);
+  if (burned) {
+    toast(`${STAGES[s.stage].name} ignites, burning ${burned} ${el(STAGES[s.stage - 1].ceiling).symbol}. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    renderBoard();
     renderStage(true);
     if (view === 'table') renderTable();
   }

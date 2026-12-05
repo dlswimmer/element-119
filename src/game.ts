@@ -173,12 +173,26 @@ export function missingForNextStage(s: State): number[] {
   return out;
 }
 
-export function ignite(s: State): boolean {
+/** Igniting the next stage burns the current top element as fuel. */
+export function fuelZ(s: State): number {
+  return ceiling(s);
+}
+
+export function fuelCount(s: State): number {
+  const f = fuelZ(s);
+  return s.board.filter((z) => z === f).length;
+}
+
+/** Ignite the next stage: needs light and at least one fuel atom, and burns every fuel atom on the board. */
+export function ignite(s: State): number {
   const next = STAGES[s.stage + 1];
-  if (!next || missingForNextStage(s).length || s.light < next.cost) return false;
+  const fuel = fuelCount(s);
+  if (!next || missingForNextStage(s).length || s.light < next.cost || fuel < 1) return 0;
+  const f = fuelZ(s);
+  s.board = s.board.map((z) => (z === f ? 0 : z));
   s.light -= next.cost;
   s.stage++;
-  return true;
+  return fuel;
 }
 
 export function discoveryBonus(z: number): number {
