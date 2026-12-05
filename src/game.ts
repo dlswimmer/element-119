@@ -64,7 +64,9 @@ export interface UpgradeDef {
   name: string;
   max: number;
   cost: (lvl: number) => number;
-  describe: (lvl: number) => string;
+  blurb: string; // what the upgrade does
+  /** Short effect at a level, shown as "now → next". Empty when the level does nothing yet. */
+  effect: (lvl: number) => string;
 }
 
 export const UPGRADES: UpgradeDef[] = [
@@ -73,38 +75,43 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Hydrogen condenser',
     max: 22,
     cost: (l) => Math.ceil(10 * 2.3 ** l),
-    describe: (l) => `Condenses an atom every ${spawnInterval(l).toFixed(1)}s`,
+    blurb: 'Condenses a new atom into the crucible',
+    effect: (l) => `every ${spawnInterval(l).toFixed(1)}s`,
   },
   {
     id: 'luminosity',
     name: 'Luminosity',
     max: 60,
     cost: (l) => Math.ceil(30 * 2.2 ** l),
-    describe: (l) => `+${Math.round(l * 20)}% light from every atom`,
+    blurb: 'More light from every atom',
+    effect: (l) => `+${Math.round(l * 20)}% light`,
   },
   {
     id: 'nursery',
     name: 'Stellar nursery',
     max: 6,
     cost: (l) => Math.ceil(150 * 9 ** l),
-    describe: (l) => (l ? `New atoms range from H to ${el(spawnMax(l)).name}, evenly mixed` : 'Condense heavier atoms alongside hydrogen'),
+    blurb: 'Condense heavier atoms alongside hydrogen, evenly mixed',
+    effect: (l) => (l ? `H to ${el(spawnMax(l)).name}` : 'hydrogen only'),
   },
   {
     id: 'apprentice',
     name: 'Apprentice',
     max: 18,
     cost: (l) => Math.ceil(300 * 2.8 ** l),
-    describe: (l) =>
+    blurb: 'Fuses pairs up to iron on their own. Focus setting at Lv 3, unequal pairs at Lv 5',
+    effect: (l) =>
       l === 0
-        ? 'Hire an apprentice to fuse matching pairs (up to iron) on their own'
-        : `Fuses ${l >= 5 ? 'a pair' : 'a matching pair'} every ${apprenticeInterval(l).toFixed(1)}s${l < 3 ? ' · Lv 3: focus setting' : l < 5 ? ' · Lv 5: unequal pairs' : ''}`,
+        ? ''
+        : `${l >= UNEQUAL_LEVEL ? 'any pair' : 'matching pairs'} every ${apprenticeInterval(l).toFixed(1)}s${l === FOCUS_LEVEL ? ', learns Focus' : ''}`,
   },
   {
     id: 'expand',
     name: 'Larger crucible',
     max: 3,
     cost: (l) => Math.ceil(2000 * 10 ** l),
-    describe: (l) => `Board is ${5 + l}×${5 + l}`,
+    blurb: 'More room on the crucible board',
+    effect: (l) => `${5 + l}×${5 + l}`,
   },
 ];
 

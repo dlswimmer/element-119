@@ -232,7 +232,9 @@ export interface AlembicUpgradeDef {
   name: string;
   max: number;
   cost: (lvl: number) => number;
-  describe: (lvl: number) => string;
+  blurb: string;
+  /** Short effect at a level, shown as "now → next". Empty when the level does nothing yet. */
+  effect: (lvl: number) => string;
 }
 
 export function distillInterval(lvl: number): number {
@@ -250,46 +252,48 @@ export const ALEMBIC_UPGRADES: AlembicUpgradeDef[] = [
     name: 'Wider vessel',
     max: 4,
     cost: (l) => Math.ceil(60 * 10 ** l),
-    describe: (l) => `Compounds hold up to ${4 + l} atoms`,
+    blurb: 'Compounds can hold more atoms',
+    effect: (l) => `${4 + l} atoms`,
   },
   {
     id: 'flask',
     name: 'Larger alembic',
     max: 2,
     cost: (l) => Math.ceil(1500 * 20 ** l),
-    describe: (l) => `Alembic is ${4 + l}×${4 + l}`,
+    blurb: 'More room in the alembic',
+    effect: (l) => `${4 + l}×${4 + l}`,
   },
   {
     id: 'tincture',
     name: 'Tincture',
     max: 30,
     cost: (l) => Math.ceil(30 * 2.5 ** l),
-    describe: (l) => `+${l * 25}% essence`,
+    blurb: 'More essence from every compound',
+    effect: (l) => `+${l * 25}% essence`,
   },
   {
     id: 'distiller',
     name: 'Distiller',
     max: 12,
     cost: (l) => Math.ceil(120 * 3 ** l),
-    describe: (l) =>
-      l === 0 ? 'Pulls atoms of an element you choose out of the crucible on its own' : `Distills an atom every ${distillInterval(l).toFixed(1)}s`,
+    blurb: 'Pulls atoms of an element you choose out of the crucible on its own',
+    effect: (l) => (l ? `every ${distillInterval(l).toFixed(1)}s` : ''),
   },
   {
     id: 'bellows',
     name: 'Bellows',
     max: 1,
     cost: () => 2500,
-    describe: () => 'Ignites the next stellar stage by itself once you can afford it',
+    blurb: 'Ignites the next stellar stage by itself once you can afford it',
+    effect: (l) => (l ? 'built' : ''),
   },
   {
     id: 'craft',
     name: 'Kept craft',
     max: 6,
     cost: (l) => Math.ceil(2000 * 6 ** l),
-    describe: (l) =>
-      l === 0
-        ? 'Your condenser and apprentice keep some levels through Calcination'
-        : `Condenser and apprentice keep up to Lv ${keptLevels(l)} through Calcination`,
+    blurb: 'Your condenser and apprentice keep some levels through Calcination',
+    effect: (l) => (l ? `keep up to Lv ${keptLevels(l)}` : ''),
   },
 ];
 
