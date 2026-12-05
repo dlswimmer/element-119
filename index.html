@@ -27,11 +27,13 @@
             <div id="board" class="board"></div>
             <div class="board-actions">
               <button id="condense" class="primary">Condense hydrogen</button>
+              <div id="release" class="release" title="Drop an atom here to release it back into light">Release</div>
               <div id="spawn-bar" class="bar"><div></div></div>
             </div>
-            <p class="hint">Drag one atom onto another to fuse them. Protons add up: H + H → He, He + He → Be. Past iron, fusion costs light.</p>
+            <p class="hint">Drag one atom onto another to fuse them. Protons add up: H + H → He, He + He → Be. Atoms only fuse with partners at least half their size, and your star's stage limits how heavy you can go.</p>
           </div>
           <aside class="shop">
+            <div id="stage" class="stage"></div>
             <h2>Workshop</h2>
             <div id="upgrades"></div>
           </aside>

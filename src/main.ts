@@ -1,8 +1,13 @@
 import './style.css';
 import { ELEMENTS, LORE, MAX_Z, el } from './elements';
 import {
+  STAGES,
   UPGRADES,
   buy,
+  ceiling,
+  ignite,
+  missingForNextStage,
+  release,
   canFuse,
   discoveryBonus,
   fuse,
@@ -86,6 +91,10 @@ function onFuse(from: number, to: number) {
       toast('Something on the other side of the table pushes back. Not yet.', 'arcane');
       renderTable();
     } else if (res.reason === 'beyond') toast(`Z = ${res.z}. There's nothing out there. Yet.`, 'warn');
+    else if (res.reason === 'balance')
+      toast('Too lopsided. An atom only fuses with a partner at least half its size.', 'warn');
+    else if (res.reason === 'stage')
+      toast(`${STAGES[s.stage].name} can't forge ${el(res.z).name}. Ignite the next stage.`, 'warn');
     else toast(`Forging ${el(res.z).name} needs ${fmt(res.need!)} light.`, 'warn');
     boardEl.children[to]?.firstElementChild?.classList.add('shake');
     return;
@@ -109,6 +118,23 @@ function onMove(from: number, to: number) {
 let drag: { from: number; ghost: HTMLElement; startX: number; startY: number; moved: boolean; over: number } | null =
   null;
 
+const releaseEl = $('#release');
+function overRelease(x: number, y: number): boolean {
+  return !!document.elementFromPoint(x, y)?.closest('#release');
+}
+function doRelease(i: number) {
+  const z = s.board[i];
+  const v = release(s, i);
+  if (v) toast(`Released ${el(z).name}. +${fmt(v)} light`, 'info');
+  renderBoard();
+}
+releaseEl.addEventListener('click', () => {
+  if (selected < 0) return toast('Drag an atom here, or tap an atom and then tap here, to release it.', 'info');
+  const i = selected;
+  selected = -1;
+  doRelease(i);
+});
+
 function cellAt(x: number, y: number): number {
   const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('.cell');
   return hit && boardEl.contains(hit) ? Number(hit.dataset.i) : -1;
@@ -124,7 +150,7 @@ function setPreview(i: number) {
   if (!res) return;
   const p = document.createElement('div');
   p.className = 'preview' + (res.ok ? '' : ' bad');
-  p.textContent = res.ok ? `→ ${el(res.z).symbol}` : res.reason === '119' ? '→ ???' : res.reason === 'cost' ? `${fmt(res.need!)}✦` : '✕';
+  p.textContent = res.ok ? `→ ${el(res.z).symbol}` : res.reason === '119' ? '→ ???' : res.reason === 'balance' ? 'too small' : res.reason === 'stage' ? '🔒' : res.reason === 'cost' ? `${fmt(res.need!)}✦` : '✕';
   cell.append(p);
 }
 
@@ -156,6 +182,7 @@ window.addEventListener('pointermove', (ev) => {
   const w = drag.ghost.offsetWidth;
   drag.ghost.style.left = `${ev.clientX - w / 2}px`;
   drag.ghost.style.top = `${ev.clientY - w / 2}px`;
+  releaseEl.classList.toggle('hot', overRelease(ev.clientX, ev.clientY));
   const over = cellAt(ev.clientX, ev.clientY);
   if (over !== drag.over) {
     drag.over = over;
@@ -170,9 +197,11 @@ window.addEventListener('pointerup', (ev) => {
   d.ghost.remove();
   setPreview(-1);
   (boardEl.children[d.from] as HTMLElement)?.classList.remove('lifted');
+  releaseEl.classList.remove('hot');
   if (d.moved) {
-    const to = cellAt(ev.clientX, ev.clientY);
     selected = -1;
+    if (overRelease(ev.clientX, ev.clientY)) return doRelease(d.from);
+    const to = cellAt(ev.clientX, ev.clientY);
     if (to < 0 || to === d.from) return renderBoard();
     if (s.board[to]) onFuse(d.from, to);
     else onMove(d.from, to);
@@ -222,6 +251,41 @@ $('#condense').addEventListener('click', () => {
   else renderBoard([i], 'spawn');
 });
 
+// ---------- stellar stage ----------
+const stageEl = $('#stage');
+let stageKey = '';
+function renderStage(force = false) {
+  const cur = STAGES[s.stage];
+  const next = STAGES[s.stage + 1];
+  const missing = missingForNextStage(s);
+  const affordable = next ? s.light >= next.cost : false;
+  const key = `${s.stage}|${missing.length}|${affordable}`;
+  if (!force && key === stageKey) return;
+  stageKey = key;
+  let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
+  if (next) {
+    const req = missing.length
+      ? `First discover every element up to ${el(cur.ceiling).name}. Missing: ${missing
+          .slice(0, 6)
+          .map((z) => el(z).symbol)
+          .join(', ')}${missing.length > 6 ? ` +${missing.length - 6} more` : ''}.`
+      : `Forges up to ${el(next.ceiling).name}.`;
+    nextHTML = `<button id="ignite" class="ignite" ${missing.length || !affordable ? 'disabled' : ''}>
+      <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
+      <p class="s-next">${req}</p>`;
+  }
+  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}</div>
+    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}`;
+}
+stageEl.addEventListener('click', (ev) => {
+  if (!(ev.target as HTMLElement).closest('#ignite')) return;
+  if (ignite(s)) {
+    toast(`${STAGES[s.stage].name} ignites. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    renderStage(true);
+    if (view === 'table') renderTable();
+  }
+});
+
 // ---------- upgrades ----------
 const upgradesEl = $('#upgrades');
 function renderUpgrades() {
@@ -260,7 +324,8 @@ function renderTable() {
   const found = new Set(s.discovered);
   const cells = ELEMENTS.map((e) => {
     const has = found.has(e.z);
-    return `<div class="pt ${has ? `fam-${e.family} found` : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? e.name : `Element ${e.z}`}">
+    const sealed = !has && e.z > ceiling(s);
+    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? e.name : `Element ${e.z}`}">
       <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
   });
   cells.push(
@@ -322,6 +387,7 @@ function frame(now: number) {
   if (now - lastUpgradeRefresh > 250) {
     lastUpgradeRefresh = now;
     refreshUpgradeAffordability();
+    renderStage();
   }
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
@@ -345,6 +411,7 @@ window.addEventListener('pagehide', () => save(s));
 
 function renderAll() {
   renderBoard();
+  renderStage(true);
   renderUpgrades();
   renderTableCount();
   if (view === 'table') renderTable();
@@ -354,6 +421,6 @@ function renderAll() {
 renderAll();
 if (loaded.offlineGain)
   toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light`, 'good');
-else if (s.fusions === 0) toast('Condense some hydrogen, then drag one atom onto another.', 'info');
+else if (s.fusions === 0) toast('Condense some hydrogen, then drag one hydrogen onto another.', 'info');
 requestAnimationFrame(frame);
 

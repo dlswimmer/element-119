@@ -4,6 +4,27 @@ export const SAVE_KEY = 'element119.save.v1';
 export const OFFLINE_CAP_SEC = 8 * 3600;
 export const OFFLINE_RATE = 0.5;
 
+export interface Stage {
+  name: string;
+  ceiling: number; // heaviest element this stage can forge
+  cost: number; // light to ignite this stage
+  blurb: string;
+}
+
+/** Each stage raises the heaviest element fusion can reach, loosely following real nucleosynthesis. */
+export const STAGES: Stage[] = [
+  { name: 'Hydrogen burning', ceiling: 2, cost: 0, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
+  { name: 'Helium burning', ceiling: 8, cost: 25, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
+  { name: 'Carbon burning', ceiling: 12, cost: 400, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
+  { name: 'Oxygen burning', ceiling: 16, cost: 4000, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Silicon burning', ceiling: 26, cost: 15000, blurb: 'The last days of a massive star. Everything burns down to iron.' },
+  { name: 'Weak s-process', ceiling: 40, cost: 1e5, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
+  { name: 'Main s-process', ceiling: 83, cost: 2e6, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
+  { name: 'Supernova', ceiling: 92, cost: 2e7, blurb: 'The star collapses and explodes. In seconds it forges thorium and uranium.' },
+  { name: 'Neutron star merger', ceiling: 100, cost: 1.5e8, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
+  { name: 'Particle accelerator', ceiling: 118, cost: 1.5e9, blurb: 'No star makes these. People do, a few atoms at a time.' },
+];
+
 export type UpgradeId = 'condenser' | 'nursery' | 'luminosity' | 'apprentice' | 'expand';
 
 export interface State {
@@ -19,6 +40,7 @@ export interface State {
   spawnClock: number;
   apprenticeClock: number;
   seen119: boolean;
+  stage: number;
 }
 
 export interface UpgradeDef {
@@ -94,12 +116,18 @@ export function newState(): State {
     spawnClock: 0,
     apprenticeClock: 0,
     seen119: false,
+    stage: 0,
   };
+}
+
+/** Every element recorded in the Grimoire adds 5% to all light. */
+export function grimoireBonus(s: State): number {
+  return 1 + 0.05 * s.discovered.length;
 }
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 1.35 * (1 + 0.3 * s.upgrades.luminosity);
+  return 0.05 * z ** 1.35 * (1 + 0.3 * s.upgrades.luminosity) * grimoireBonus(s);
 }
 
 export function totalRate(s: State): number {
@@ -108,10 +136,39 @@ export function totalRate(s: State): number {
   return r;
 }
 
-/** Light gained (positive) or spent (negative) by fusing into element z. */
-export function fusionDelta(z: number): number {
-  if (z <= IRON) return z;
+/**
+ * Light gained (positive) or spent (negative) by fusing a and b.
+ * Up to iron, balanced fusions release the most light. Past iron, fusion costs light.
+ */
+export function fusionDelta(a: number, b: number): number {
+  const z = a + b;
+  if (z <= IRON) return 2 * Math.min(a, b);
   return -Math.ceil(4 * (z - IRON) ** 1.7);
+}
+
+/** Two nuclei fuse only if the smaller is at least half the size of the larger. */
+export function balanced(a: number, b: number): boolean {
+  return Math.min(a, b) * 2 >= Math.max(a, b);
+}
+
+export function ceiling(s: State): number {
+  return STAGES[s.stage].ceiling;
+}
+
+/** Elements up to the current ceiling that have not been discovered yet. */
+export function missingForNextStage(s: State): number[] {
+  const found = new Set(s.discovered);
+  const out: number[] = [];
+  for (let z = 1; z <= ceiling(s); z++) if (!found.has(z)) out.push(z);
+  return out;
+}
+
+export function ignite(s: State): boolean {
+  const next = STAGES[s.stage + 1];
+  if (!next || missingForNextStage(s).length || s.light < next.cost) return false;
+  s.light -= next.cost;
+  s.stage++;
+  return true;
 }
 
 export function discoveryBonus(z: number): number {
@@ -120,14 +177,16 @@ export function discoveryBonus(z: number): number {
 
 export type FuseResult =
   | { ok: true; z: number; delta: number; discovered: boolean }
-  | { ok: false; reason: 'beyond' | '119' | 'cost'; z: number; need?: number };
+  | { ok: false; reason: 'beyond' | '119' | 'cost' | 'balance' | 'stage'; z: number; need?: number };
 
 export function canFuse(a: number, b: number, s: State): FuseResult | null {
   if (!a || !b) return null;
   const z = a + b;
   if (z === MAX_Z + 1) return { ok: false, reason: '119', z };
   if (z > MAX_Z) return { ok: false, reason: 'beyond', z };
-  const delta = fusionDelta(z);
+  if (!balanced(a, b)) return { ok: false, reason: 'balance', z };
+  if (z > ceiling(s)) return { ok: false, reason: 'stage', z };
+  const delta = fusionDelta(a, b);
   if (delta < 0 && s.light < -delta) return { ok: false, reason: 'cost', z, need: -delta };
   return { ok: true, z, delta, discovered: !s.discovered.includes(z) };
 }
@@ -150,6 +209,20 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
   return res;
 }
 
+/** Light returned by releasing (discarding) an atom: about 20 seconds of its output. */
+export function releaseValue(z: number, s: State): number {
+  return atomRate(z, s) * 20;
+}
+
+export function release(s: State, i: number): number {
+  const z = s.board[i];
+  if (!z) return 0;
+  s.board[i] = 0;
+  const v = releaseValue(z, s);
+  addLight(s, v);
+  return v;
+}
+
 export function addLight(s: State, n: number) {
   s.light += n;
   if (n > 0) s.totalLight += n;
@@ -167,7 +240,7 @@ export function spawn(s: State): number {
   s.board.forEach((z, i) => z || empty.push(i));
   if (!empty.length) return -1;
   const i = empty[Math.floor(Math.random() * empty.length)];
-  const z = spawnZ(s);
+  const z = Math.min(ceiling(s), spawnZ(s));
   s.board[i] = z;
   if (!s.discovered.includes(z)) s.discovered.push(z);
   return i;
@@ -177,7 +250,7 @@ export function spawn(s: State): number {
 export function apprenticeStep(s: State): [number, number] | null {
   const byZ = new Map<number, number[]>();
   s.board.forEach((z, i) => {
-    if (z && z * 2 <= IRON) {
+    if (z && z * 2 <= Math.min(IRON, ceiling(s))) {
       const list = byZ.get(z) ?? [];
       list.push(i);
       byZ.set(z, list);
