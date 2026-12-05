@@ -108,7 +108,7 @@ export function newState(): State {
     light: 10,
     totalLight: 0,
     size: 5,
-    board: Array(25).fill(0),
+    board: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
     upgrades: { condenser: 0, nursery: 0, luminosity: 0, apprentice: 0, expand: 0 },
     discovered: [1],
     fusions: 0,

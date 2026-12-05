@@ -27,9 +27,11 @@
             <div id="fuse-info" class="fuse-info">Drag an atom onto another to fuse.</div>
             <div id="board" class="board"></div>
             <div class="board-actions">
-              <button id="condense" class="primary">Condense hydrogen</button>
               <div id="release" class="release" title="Drop an atom here to release it back into light">Release</div>
-              <div id="spawn-bar" class="bar"><div></div></div>
+              <div class="condenser">
+                <div class="c-label"><span>Condenser</span><span id="spawn-eta"></span></div>
+                <div id="spawn-bar" class="bar"><div></div></div>
+              </div>
             </div>
             <p class="hint">Drag one atom onto another to fuse them. Protons add up: H + H → He, He + He → Be. Every fusion costs light, more for heavier results, but heavier atoms shine much brighter. Atoms only fuse with partners at least half their size, and your star's stage limits how heavy you can go.</p>
           </div>

@@ -14,7 +14,6 @@ import {
   load,
   newState,
   save,
-  spawn,
   spawnInterval,
   tick,
   totalRate,
@@ -269,11 +268,6 @@ boardEl.addEventListener('click', (ev) => {
   }
 });
 
-$('#condense').addEventListener('click', () => {
-  const i = spawn(s);
-  if (i < 0) toast('The crucible is full. Fuse something.', 'warn');
-  else renderBoard([i], 'spawn');
-});
 
 // ---------- stellar stage ----------
 const stageEl = $('#stage');
@@ -392,6 +386,7 @@ function renderGrimoire() {
 const lightEl = $('#light');
 const rateEl = $('#rate');
 const barEl = $('#spawn-bar > div');
+const etaEl = $('#spawn-eta');
 let last = performance.now();
 let lastSave = Date.now();
 let lastUpgradeRefresh = 0;
@@ -407,7 +402,11 @@ function frame(now: number) {
   }
   lightEl.textContent = fmt(s.light);
   rateEl.textContent = `+${fmt(totalRate(s))}/s`;
-  barEl.style.width = `${Math.min(100, (s.spawnClock / spawnInterval(s.upgrades.condenser)) * 100)}%`;
+  const interval = spawnInterval(s.upgrades.condenser);
+  const full = s.board.every((z) => z);
+  barEl.style.width = full ? '100%' : `${Math.min(100, (s.spawnClock / interval) * 100)}%`;
+  barEl.parentElement!.classList.toggle('full', full);
+  etaEl.textContent = full ? 'Crucible full' : `next atom in ${Math.max(0, interval - s.spawnClock).toFixed(1)}s`;
   if (now - lastUpgradeRefresh > 250) {
     lastUpgradeRefresh = now;
     refreshUpgradeAffordability();
@@ -445,6 +444,6 @@ function renderAll() {
 renderAll();
 if (loaded.offlineGain)
   toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light`, 'good');
-else if (s.fusions === 0) toast('Condense some hydrogen, then drag one hydrogen onto another.', 'info');
+else if (s.fusions === 0) toast('Hydrogen condenses on its own. Drag one hydrogen onto another.', 'info');
 requestAnimationFrame(frame);
 

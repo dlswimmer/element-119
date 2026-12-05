@@ -6,7 +6,7 @@ A merge incremental where merging is literally fusion. Start with hydrogen, fuse
 
 ## v0: Fusion (layer 0)
 
-- Drag one atom onto another (or tap one, then tap another) to fuse them. Protons add up: H + H → He, He + He → Be, H + He → Li.
+- Hydrogen condenses onto the board on its own; upgrade the condenser to speed it up. Drag one atom onto another (or tap one, then tap another) to fuse them. Protons add up: H + H → He, He + He → Be, H + He → Li.
 - Atoms only fuse with a partner at least half their size, so you can't just keep feeding hydrogen into one tile. Heavy elements need a pyramid of mid-sized atoms built in parallel on a tight board.
 - Your star's stage caps how heavy you can fuse. Ignite the next stage (helium burning, carbon burning, ... supernova, neutron star merger, particle accelerator) with light, once every element up to the current cap is discovered.
 - Every atom on the board gives off light, and heavier atoms shine far brighter (light grows faster than Z). Every fusion costs light, more for heavier results and steeply more past iron, so fusing is an investment: a board full of heavy atoms pays it back. Drop an atom on Release to turn it back into light.
