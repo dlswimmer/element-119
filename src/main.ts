@@ -355,7 +355,7 @@ stageEl.addEventListener('click', (ev) => {
   if (!(ev.target as HTMLElement).closest('#ignite')) return;
   const burned = ignite(s);
   if (burned) {
-    toast(`${STAGES[s.stage].name} ignites, burning ${burned} ${el(STAGES[s.stage - 1].ceiling).symbol}. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    toast(`${STAGES[s.stage].name} ignites, burning ${burned} ${el(STAGES[s.stage].fuel).symbol}. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
     renderBoard();
     renderStage(true);
     if (view === 'table') renderTable();

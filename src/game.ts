@@ -9,21 +9,22 @@ export interface Stage {
   name: string;
   ceiling: number; // heaviest element this stage can forge
   cost: number; // light to ignite this stage
+  fuel: number; // element burned (all of it on the board) to ignite this stage
   blurb: string;
 }
 
 /** Each stage raises the heaviest element fusion can reach, loosely following real nucleosynthesis. */
 export const STAGES: Stage[] = [
-  { name: 'Hydrogen burning', ceiling: 2, cost: 0, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
-  { name: 'Helium burning', ceiling: 8, cost: 50, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
-  { name: 'Carbon burning', ceiling: 12, cost: 5000, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
-  { name: 'Oxygen burning', ceiling: 16, cost: 5e5, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
-  { name: 'Silicon burning', ceiling: 26, cost: 1e7, blurb: 'The last days of a massive star. Everything burns down to iron.' },
-  { name: 'Weak s-process', ceiling: 40, cost: 5e5, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
-  { name: 'Main s-process', ceiling: 83, cost: 1e7, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
-  { name: 'Rapid neutron capture', ceiling: 92, cost: 1e8, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium and uranium.' },
-  { name: 'Neutron star merger', ceiling: 100, cost: 1e9, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
-  { name: 'Particle accelerator', ceiling: 118, cost: 1e10, blurb: 'No star makes these. People do, a few atoms at a time.' },
+  { name: 'Hydrogen burning', ceiling: 2, cost: 0, fuel: 1, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
+  { name: 'Helium burning', ceiling: 8, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
+  { name: 'Carbon burning', ceiling: 12, cost: 5000, fuel: 6, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
+  { name: 'Oxygen burning', ceiling: 16, cost: 5e5, fuel: 8, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Silicon burning', ceiling: 26, cost: 1e7, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron.' },
+  { name: 'Weak s-process', ceiling: 40, cost: 3e7, fuel: 26, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
+  { name: 'Main s-process', ceiling: 83, cost: 3e8, fuel: 26, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
+  { name: 'Rapid neutron capture', ceiling: 92, cost: 3e9, fuel: 26, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium and uranium.' },
+  { name: 'Neutron star merger', ceiling: 100, cost: 3e10, fuel: 92, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
+  { name: 'Particle accelerator', ceiling: 118, cost: 3e11, fuel: 82, blurb: 'No star makes these. People do, a few atoms at a time.' },
 ];
 
 export type UpgradeId = 'condenser' | 'nursery' | 'luminosity' | 'apprentice' | 'expand';
@@ -188,9 +189,9 @@ export function missingForNextStage(s: State): number[] {
   return out;
 }
 
-/** Igniting the next stage burns the current top element as fuel. */
+/** The element burned to ignite the next stage (helium for helium burning, and so on). */
 export function fuelZ(s: State): number {
-  return ceiling(s);
+  return STAGES[s.stage + 1]?.fuel ?? 0;
 }
 
 export function fuelCount(s: State): number {
