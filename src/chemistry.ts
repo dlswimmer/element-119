@@ -23,6 +23,8 @@ export interface AlembicState {
   distillerPaused: boolean;
   distillClock: number;
   bellowsPaused: boolean;
+  guideDone: boolean; // first-compound walkthrough dismissed
+  visited: boolean; // Alembic tab opened at least once
 }
 
 export function newAlembic(): AlembicState {
@@ -38,6 +40,8 @@ export function newAlembic(): AlembicState {
     distillerPaused: false,
     distillClock: 0,
     bellowsPaused: false,
+    guideDone: false,
+    visited: false,
   };
 }
 
