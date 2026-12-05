@@ -47,6 +47,7 @@ export interface State {
   apprenticeClock: number;
   apprenticePaused: boolean;
   apprenticeMax: number; // apprentice only fuses into elements up to this Z
+  apprenticeFocus: ApprenticeFocus;
   seen119: boolean;
   stage: number;
   boosts: BoostState;
@@ -90,7 +91,7 @@ export const UPGRADES: UpgradeDef[] = [
     describe: (l) =>
       l === 0
         ? 'Hire an apprentice to fuse matching pairs (up to iron) on their own'
-        : `Fuses a matching pair every ${apprenticeInterval(l).toFixed(1)}s`,
+        : `Fuses ${l >= 5 ? 'a pair' : 'a matching pair'} every ${apprenticeInterval(l).toFixed(1)}s${l < 3 ? ' · Lv 3: focus setting' : l < 5 ? ' · Lv 5: unequal pairs' : ''}`,
   },
   {
     id: 'expand',
@@ -130,6 +131,7 @@ export function newState(): State {
     apprenticeClock: 0,
     apprenticePaused: false,
     apprenticeMax: IRON,
+    apprenticeFocus: 'lightest',
     seen119: false,
     stage: 0,
     boosts: { readyAt: {}, activeUntil: {} },
@@ -289,24 +291,42 @@ export function spawn(s: State): number {
 }
 
 /** Apprentice: fuse the lightest matching pair whose product is free (<= iron). */
+export type ApprenticeFocus = 'lightest' | 'build' | 'missing';
+export const FOCUS_LEVEL = 3; // apprentice level that unlocks the Focus setting
+export const UNEQUAL_LEVEL = 5; // apprentice level that unlocks fusing unequal pairs
+
+/**
+ * Apprentice: pick one affordable fusion within the stage limit (never past iron or the
+ * player's cap) and do it. Early apprentices only fuse identical pairs, lightest first.
+ */
 export function apprenticeStep(s: State): [number, number] | null {
-  const byZ = new Map<number, number[]>();
-  s.board.forEach((z, i) => {
-    if (z && z * 2 <= Math.min(IRON, ceiling(s), s.apprenticeMax)) {
-      const list = byZ.get(z) ?? [];
-      list.push(i);
-      byZ.set(z, list);
-    }
-  });
-  const zs = [...byZ.keys()].sort((a, b) => a - b);
-  for (const z of zs) {
-    const cells = byZ.get(z)!;
-    if (cells.length >= 2) {
-      const res = fuse(s, cells[0], cells[1]);
-      return res?.ok ? [cells[0], cells[1]] : null;
+  const lvl = s.upgrades.apprentice;
+  const cap = Math.min(IRON, ceiling(s), s.apprenticeMax);
+  const focus: ApprenticeFocus = lvl >= FOCUS_LEVEL ? s.apprenticeFocus : 'lightest';
+  const runFound = new Set(s.runFound);
+  let best: { i: number; j: number; score: number } | null = null;
+  for (let i = 0; i < s.board.length; i++) {
+    const a = s.board[i];
+    if (!a) continue;
+    for (let j = i + 1; j < s.board.length; j++) {
+      const b = s.board[j];
+      if (!b || a + b > cap) continue;
+      if (a !== b && lvl < UNEQUAL_LEVEL) continue;
+      const res = canFuse(a, b, s);
+      if (!res?.ok) continue;
+      const z = a + b;
+      const score =
+        focus === 'lightest' ? -z
+        : focus === 'build' ? z
+        : (runFound.has(z) ? 0 : 1000) - z; // missing: new elements first, then lightest
+      if (!best || score > best.score) best = { i, j, score };
     }
   }
-  return null;
+  if (!best) return null;
+  // fuse the lighter atom into the heavier one's cell
+  const [from, to] = s.board[best.i] <= s.board[best.j] ? [best.i, best.j] : [best.j, best.i];
+  const res = fuse(s, from, to);
+  return res?.ok ? [from, to] : null;
 }
 
 export function buy(s: State, id: UpgradeId): boolean {
@@ -360,6 +380,7 @@ export function supernova(s: State): number {
     boosts: s.boosts,
     apprenticePaused: s.apprenticePaused,
     apprenticeMax: s.apprenticeMax,
+    apprenticeFocus: s.apprenticeFocus,
   });
   return gain;
 }

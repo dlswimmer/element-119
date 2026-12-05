@@ -14,7 +14,7 @@ A merge incremental where merging is literally fusion. Start with hydrogen, fuse
 - The first time you make an element you earn a discovery bonus, fill its slot in the periodic table and record it in the Grimoire.
 - Workshop upgrades: faster hydrogen condenser, luminosity, a stellar nursery that spawns heavier atoms, an apprentice who auto-fuses matching pairs, and a larger crucible.
 - Rituals (boosts: Solar flare, Stellar wind, Time dilation) are not in normal play. Open the game with `?dev=1` to show them for testing (free, no cooldowns; `?dev=0` turns it off). They go through a swappable `BoostSource` in `src/boosts.ts`, so a rewarded-ad source could enable them later.
-- The Automation tab can pause the condenser and apprentice (or everything at once), and cap which elements the apprentice fuses into so it leaves your fuel alone.
+- The Automation tab can pause the condenser and apprentice (or everything at once), and cap which elements the apprentice fuses into so it leaves your fuel alone. The apprentice starts with identical pairs, lightest first; at level 3 it gains a Focus setting (lightest first, build toward the stage limit, fill missing elements), and at level 5 it can fuse unequal pairs.
 - Progress saves to the browser. You earn half your light rate while away, for up to 8 hours.
 
 ## Prestige: Calcination

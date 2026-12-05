@@ -30,6 +30,9 @@ import {
   anyPaused,
   setAllPaused,
   apprenticeInterval,
+  FOCUS_LEVEL,
+  UNEQUAL_LEVEL,
+  type ApprenticeFocus,
   SAVE_KEY,
   type State,
 } from './game';
@@ -485,11 +488,17 @@ function renderAuto() {
     </div>
     <div class="auto-card${hired ? '' : ' locked'}">
       <div class="a-row"><div><b>Apprentice</b>
-        <div class="u-desc">${hired ? `Fuses the lightest matching pair every ${apprenticeInterval(s.upgrades.apprentice).toFixed(1)}s, if you can afford it.` : 'Hire an apprentice in the Workshop to unlock.'}</div></div>
+        <div class="u-desc">${hired ? `Fuses ${s.upgrades.apprentice >= UNEQUAL_LEVEL ? 'any valid pair' : 'identical pairs'} every ${apprenticeInterval(s.upgrades.apprentice).toFixed(1)}s, if you can afford it.${s.upgrades.apprentice < UNEQUAL_LEVEL ? ` Learns unequal pairs at level ${UNEQUAL_LEVEL}.` : ''}` : 'Hire an apprentice in the Workshop to unlock.'}</div></div>
         ${toggleHTML('apprentice', hired && !s.apprenticePaused, !hired)}</div>
       ${hired ? `<label class="a-row a-setting">Only fuse into elements up to
         <select id="appr-max">${options.join('')}</select></label>
-        <div class="u-desc">Lower this to protect atoms you're saving as fuel.</div>` : ''}
+        <div class="u-desc">Lower this to protect atoms you're saving as fuel.</div>
+        ${s.upgrades.apprentice >= FOCUS_LEVEL
+          ? `<label class="a-row a-setting">Focus
+            <select id="appr-focus">${(
+              [['lightest', 'Lightest first'], ['build', 'Build toward the stage limit'], ['missing', 'Fill missing elements']] as [ApprenticeFocus, string][]
+            ).map(([v, l]) => `<option value="${v}" ${s.apprenticeFocus === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
+          : `<div class="u-desc">Focus setting unlocks at apprentice level ${FOCUS_LEVEL}.</div>`}` : ''}
     </div>`;
 }
 autoEl.addEventListener('click', (ev) => {
@@ -509,6 +518,10 @@ autoEl.addEventListener('change', (ev) => {
   const sel = ev.target as HTMLSelectElement;
   if (sel.id === 'appr-max') {
     s.apprenticeMax = Number(sel.value);
+    save(s);
+  }
+  if (sel.id === 'appr-focus') {
+    s.apprenticeFocus = sel.value as ApprenticeFocus;
     save(s);
   }
 });
