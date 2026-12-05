@@ -20,6 +20,8 @@ import {
   spawnInterval,
   tick,
   totalRate,
+  atomRate,
+  fusionCost,
   SAVE_KEY,
   type State,
 } from './game';
@@ -407,7 +409,7 @@ function renderTable() {
   const cells = ELEMENTS.map((e) => {
     const has = found.has(e.z);
     const sealed = !has && e.z > ceiling(s);
-    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? e.name : `Element ${e.z}`}">
+    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
       <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
   });
   cells.push(
@@ -421,9 +423,14 @@ function renderTable() {
 function renderGrimoire() {
   const entries = [...s.discovered].sort((a, b) => a - b).map((z) => {
     const e = el(z);
-    return `<li><span class="g-sym fam-${e.family}">${e.symbol}</span><div><b>${e.z}. ${e.name}</b>${
-      LORE[z] ? `<p>${LORE[z]}</p>` : ''
-    }</div></li>`;
+    const onBoard = s.board.filter((x) => x === z).length;
+    const stats = [
+      `${fmt(atomRate(z, s))} light/s each`,
+      z > 1 ? `fusing one costs ${fmt(fusionCost(z))}` : 'condensed from nothing',
+      onBoard ? `${onBoard} on the board` : '',
+    ].filter(Boolean).join(' · ');
+    return `<li><span class="g-sym fam-${e.family}">${e.symbol}</span><div><b>${e.z}. ${e.name}</b>
+      <div class="g-stats">${stats}</div>${LORE[z] ? `<p>${LORE[z]}</p>` : ''}</div></li>`;
   });
   $('#grimoire').innerHTML = `
     <article class="page first">
@@ -464,6 +471,7 @@ const etaEl = $('#spawn-eta');
 let last = performance.now();
 let lastSave = Date.now();
 let lastUpgradeRefresh = 0;
+let lastGrimoire = 0;
 
 function frame(now: number) {
   const dt = Math.min(1, (now - last) / 1000);
@@ -487,6 +495,10 @@ function frame(now: number) {
     refreshUpgradeAffordability();
     renderStage();
     refreshBoosts();
+    if (view === 'grimoire' && now - lastGrimoire > 2000) {
+      lastGrimoire = now;
+      renderGrimoire();
+    }
     // keep the fusion banner current while an atom is held over a partner
     if (drag?.moved && drag.over >= 0) setPreview(drag.over);
     else if (!drag && selected >= 0) idleInfo();
