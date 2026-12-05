@@ -235,7 +235,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .switch:disabled { opacity: 0.5; cursor: default; }
 #auto-flag { color: var(--gold); }
 .tabs { overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 480px) { .tab { padding: 10px 9px; font-size: 14px; white-space: nowrap; } }
+@media (max-width: 480px) { .tab { padding: 10px 6px; font-size: 13px; white-space: nowrap; } }
 
 /* family color shaded by weight, with a soft gradient for depth */
 .tile, .pt.found, .g-sym {
@@ -278,3 +278,24 @@ html, body { overscroll-behavior: none; }
 .nova-btn:disabled { filter: grayscale(0.8); opacity: 0.55; box-shadow: none; cursor: default; }
 .further { margin-top: 14px; }
 .nova { border-top: 0; padding-top: 4px; }
+
+/* ---------- layer 1: the Alembic ---------- */
+.essence { font-family: Georgia, serif; font-size: 18px; margin-bottom: 8px; color: var(--ink); }
+.essence span { color: #b9a2ff; font-variant-numeric: tabular-nums; }
+.essence small { color: var(--quiet); }
+.shelf { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 34px; }
+.shelf .empty { color: var(--quiet); font-size: 13px; align-self: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--panel-2); font-size: 13px;
+}
+.chip .g-sym { min-width: 26px; height: 26px; font-size: 12px; }
+.chip:hover { border-color: var(--gold); }
+.chip.selected { border-color: var(--gold); background: #3a2f14; }
+.alembic .tile .sym { font-size: clamp(11px, 24cqi, 26px); }
+.tile.frag { background: color-mix(in srgb, var(--fam, #666) 70%, #222); }
+.tile.sealed { background: linear-gradient(150deg, #5d4a9e, #2f2550); box-shadow: inset 0 0 0 2px #b9a2ff, inset 0 -3px 0 rgb(0 0 0 / 0.3); }
+.tile .hands { position: absolute; bottom: 5px; left: 0; right: 0; text-align: center; letter-spacing: 2px; font-size: clamp(8px, 14cqi, 12px); color: #fff; opacity: 0.9; }
+.tile .cname { position: absolute; bottom: 4px; left: 3px; right: 3px; text-align: center; font-size: clamp(7px, 12cqi, 11px); line-height: 1.1; color: #e6dcff; opacity: 0.9; }
+.distill.hot, #dissolve.hot { border-color: #b9a2ff; color: #b9a2ff; background: #2b2245; }
+.g-compound { display: inline-grid; place-items: center; min-width: 44px; height: 32px; padding: 0 6px; border-radius: 6px; background: #3b2f66; color: #e6dcff; font-weight: 700; font-size: 13px; }

@@ -35,7 +35,31 @@ import {
   type ApprenticeFocus,
   SAVE_KEY,
   type State,
+  alembicUnlocked,
+  alembicRate,
+  alembicMultiplier,
+  distill,
 } from './game';
+import {
+  ALEMBIC_UPGRADES,
+  NAMED,
+  baseEssence,
+  bond,
+  buyAlembic,
+  canBond,
+  compoundName,
+  discoveryEssence,
+  dissolve,
+  distillInterval,
+  formula,
+  hands,
+  isSealed,
+  keyOf,
+  keptLevels,
+  openHands,
+  place,
+  vesselMax,
+} from './chemistry';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -91,6 +115,7 @@ document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     if (view === 'table') renderTable();
     if (view === 'grimoire') renderGrimoire();
     if (view === 'auto') renderAuto();
+    if (view === 'alembic') renderAlembic();
   }),
 );
 
@@ -153,6 +178,21 @@ const releaseEl = $('#release');
 function overRelease(x: number, y: number): boolean {
   return !!document.elementFromPoint(x, y)?.closest('#release');
 }
+const distillEl = $('#distill');
+function overDistill(x: number, y: number): boolean {
+  return alembicUnlocked(s) && !!document.elementFromPoint(x, y)?.closest('#distill');
+}
+function doDistill(i: number) {
+  const z = distill(s, i);
+  if (z) toast(`${el(z).name} distilled to the Alembic's shelf (${s.alembic.shelf[z]} there).`, 'arcane');
+  renderBoard();
+}
+distillEl.addEventListener('click', () => {
+  if (selected < 0) return toast('Drag an atom here, or tap an atom and then tap here, to send it to the Alembic.', 'info');
+  const i = selected;
+  selected = -1;
+  doDistill(i);
+});
 function doRelease(i: number) {
   const z = s.board[i];
   const v = release(s, i);
@@ -244,6 +284,7 @@ window.addEventListener('pointermove', (ev) => {
   drag.ghost.style.left = `${ev.clientX - w / 2}px`;
   drag.ghost.style.top = `${ev.clientY - w / 2}px`;
   releaseEl.classList.toggle('hot', overRelease(ev.clientX, ev.clientY));
+  distillEl.classList.toggle('hot', overDistill(ev.clientX, ev.clientY));
   const over = cellAt(ev.clientX, ev.clientY);
   if (over !== drag.over) {
     drag.over = over;
@@ -259,9 +300,11 @@ window.addEventListener('pointerup', (ev) => {
   setPreview(-1);
   (boardEl.children[d.from] as HTMLElement)?.classList.remove('lifted');
   releaseEl.classList.remove('hot');
+  distillEl.classList.remove('hot');
   if (d.moved) {
     selected = -1;
     if (overRelease(ev.clientX, ev.clientY)) return doRelease(d.from);
+    if (overDistill(ev.clientX, ev.clientY)) return doDistill(d.from);
     const to = cellAt(ev.clientX, ev.clientY);
     if (to < 0 || to === d.from) return renderBoard();
     if (s.board[to]) onFuse(d.from, to);
@@ -360,12 +403,15 @@ function renderStage(force = false) {
 stageEl.addEventListener('click', (ev) => {
   if ((ev.target as HTMLElement).closest('#supernova')) {
     const gain = stardustFor(s);
-    if (!confirm(`${PRESTIGE.button} for ${gain} ${PRESTIGE.currency}?\n\nYour board, light, upgrades and stages reset. The Grimoire and ${PRESTIGE.currency} stay.`)) return;
+    if (!confirm(`${PRESTIGE.button} for ${gain} ${PRESTIGE.currency}?\n\nYour board, light, upgrades and stages reset. The Grimoire${alembicUnlocked(s) ? ', the Alembic' : ''} and ${PRESTIGE.currency} stay.`)) return;
+    const first = !alembicUnlocked(s);
     if (supernova(s)) {
       selected = -1;
       save(s);
       renderAll();
       toast(PRESTIGE.done(gain), 'arcane');
+      if (first)
+        setTimeout(() => toast('Something glints in the ash: an alembic. Distill atoms from the crucible and bond them there.', 'arcane'), 1200);
     }
     return;
   }
@@ -514,7 +560,25 @@ function renderAuto() {
               [['lightest', 'Lightest first'], ['build', 'Build toward the stage limit'], ['missing', 'Fill missing elements']] as [ApprenticeFocus, string][]
             ).map(([v, l]) => `<option value="${v}" ${s.apprenticeFocus === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
           : `<div class="u-desc">Focus setting unlocks at apprentice level ${FOCUS_LEVEL}.</div>`}` : ''}
-    </div>`;
+    </div>${alembicUnlocked(s) ? athanorCards() : ''}`;
+}
+function athanorCards(): string {
+  const a = s.alembic;
+  const d = a.upgrades.distiller;
+  const elOpts = [...s.discovered].filter((z) => z <= 118).sort((x, y) => x - y)
+    .map((z) => `<option value="${z}" ${z === a.distillZ ? 'selected' : ''}>${el(z).name} (${z})</option>`).join('');
+  return `
+    <div class="auto-card${d ? '' : ' locked'}">
+      <div class="a-row"><div><b>Distiller</b>
+        <div class="u-desc">${d ? `Sends one ${el(a.distillZ).name} from the crucible to the Alembic's shelf every ${distillInterval(d).toFixed(1)}s.` : 'Build a distiller in the Athanor (Alembic tab) to unlock.'}</div></div>
+        ${toggleHTML('distiller', d > 0 && !a.distillerPaused, !d)}</div>
+      ${d ? `<label class="a-row a-setting">Distill <select id="distill-z">${elOpts}</select></label>` : ''}
+    </div>
+    <div class="auto-card${a.upgrades.bellows ? '' : ' locked'}">
+      <div class="a-row"><div><b>Bellows</b>
+        <div class="u-desc">${a.upgrades.bellows ? 'Ignites the next stellar stage as soon as you can afford it.' : 'Build bellows in the Athanor (Alembic tab) to unlock.'}</div></div>
+        ${toggleHTML('bellows', a.upgrades.bellows > 0 && !a.bellowsPaused, !a.upgrades.bellows)}</div>
+    </div>${a.upgrades.craft ? `<p class="u-desc">Kept craft: the condenser and apprentice keep up to Lv ${keptLevels(a.upgrades.craft)} through ${PRESTIGE.name}.</p>` : ''}`;
 }
 autoEl.addEventListener('click', (ev) => {
   const target = ev.target as HTMLElement;
@@ -524,6 +588,8 @@ autoEl.addEventListener('click', (ev) => {
     if (tg.dataset.toggle === 'condenser') s.paused = !s.paused;
     if (tg.dataset.toggle === 'apprentice') s.apprenticePaused = !s.apprenticePaused;
     if (tg.dataset.toggle === 'pureH') s.pureHydrogen = !s.pureHydrogen;
+    if (tg.dataset.toggle === 'distiller') s.alembic.distillerPaused = !s.alembic.distillerPaused;
+    if (tg.dataset.toggle === 'bellows') s.alembic.bellowsPaused = !s.alembic.bellowsPaused;
   }
   if (target.closest('#pause-all') || tg) {
     save(s);
@@ -536,13 +602,307 @@ autoEl.addEventListener('change', (ev) => {
     s.apprenticeMax = Number(sel.value);
     save(s);
   }
+  if (sel.id === 'distill-z') {
+    s.alembic.distillZ = Number(sel.value);
+    save(s);
+  }
   if (sel.id === 'appr-focus') {
     s.apprenticeFocus = sel.value as ApprenticeFocus;
     save(s);
   }
 });
 
+// ---------- alembic (layer 1) ----------
+const alembicEl = $('#alembic');
+const shelfEl = $('#shelf');
+const bondInfoEl = $('#bond-info');
+const dissolveEl = $('#dissolve');
+let aSelected = -1; // selected alembic cell
+let shelfPick = 0; // element picked on the shelf, waiting for a cell
+
+function setBondInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
+  bondInfoEl.textContent = text;
+  bondInfoEl.className = `fuse-info ${kind}`;
+}
+function idleBondInfo() {
+  const a = s.alembic;
+  if (shelfPick) return setBondInfo(`${el(shelfPick).name} picked. Tap an empty cell to set it down.`);
+  if (aSelected >= 0 && a.board[aSelected]?.length)
+    return setBondInfo(`${describeTile(a.board[aSelected])} selected. Tap a partner to bond, or an empty cell to move.`);
+  if (!a.board.some((c) => c.length) && !Object.keys(a.shelf).length)
+    return setBondInfo('The shelf is empty. Drop atoms on Distill in the crucible to send them here.');
+  setBondInfo('Tap an atom on the shelf to set it in the alembic. Drag tiles together to bond them.');
+}
+
+function describeTile(atoms: number[]): string {
+  if (atoms.length === 1) return el(atoms[0]).name;
+  return isSealed(atoms) ? compoundName(atoms) : `${formula(atoms)} (${openHands(atoms)} open)`;
+}
+
+function alembicTileHTML(atoms: number[]): string {
+  if (atoms.length === 1) {
+    const e = el(atoms[0]);
+    const h = hands(e.z);
+    return `<div class="tile fam-${e.family}" style="${shadeStyle(e)}"><span class="z">${e.z}</span><span class="sym">${e.symbol}</span><span class="hands">${h ? '•'.repeat(h) : '—'}</span></div>`;
+  }
+  if (isSealed(atoms)) {
+    const named = NAMED[keyOf(atoms)];
+    return `<div class="tile sealed" title="${compoundName(atoms)}"><span class="sym">${formula(atoms)}</span>${named ? `<span class="cname">${named.name}</span>` : ''}</div>`;
+  }
+  // fragment: colored by its heaviest atom
+  const e = el(Math.max(...atoms));
+  return `<div class="tile frag fam-${e.family}" style="${shadeStyle(e)}"><span class="sym">${formula(atoms)}</span><span class="hands">${'•'.repeat(openHands(atoms))}</span></div>`;
+}
+
+function renderShelf() {
+  const a = s.alembic;
+  const zs = Object.keys(a.shelf).map(Number).filter((z) => a.shelf[z] > 0).sort((x, y) => x - y);
+  shelfEl.innerHTML = zs.length
+    ? zs.map((z) => {
+        const e = el(z);
+        return `<button class="chip${shelfPick === z ? ' selected' : ''}" data-z="${z}" title="${e.name}: ${hands(z) || 'no'} hand${hands(z) === 1 ? '' : 's'}"><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span>×${a.shelf[z]}</button>`;
+      }).join('')
+    : '<span class="empty">Shelf empty</span>';
+}
+
+function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
+  const a = s.alembic;
+  alembicEl.style.setProperty('--n', String(a.size));
+  alembicEl.innerHTML = a.board
+    .map((c, i) => `<div class="cell${i === aSelected ? ' selected' : ''}" data-i="${i}">${c.length ? alembicTileHTML(c) : ''}</div>`)
+    .join('');
+  for (const i of flash) alembicEl.children[i]?.firstElementChild?.classList.add(kind);
+  $('#vessel-note').textContent = `Compounds hold up to ${vesselMax(a)} atoms.`;
+  if (!aDrag) idleBondInfo();
+}
+
+function renderAlembicUpgrades() {
+  const a = s.alembic;
+  $('#alembic-upgrades').innerHTML = ALEMBIC_UPGRADES.map((u) => {
+    const lvl = a.upgrades[u.id];
+    const maxed = lvl >= u.max;
+    const cost = u.cost(lvl);
+    return `<button class="upgrade" data-aid="${u.id}" ${maxed || a.essence < cost ? 'disabled' : ''}>
+      <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
+      <div class="u-desc">${u.describe(lvl)}</div>
+      <div class="u-cost">${maxed ? '' : `${fmt(cost)} essence`}</div>
+    </button>`;
+  }).join('');
+}
+function refreshAlembicAffordability() {
+  const a = s.alembic;
+  document.querySelectorAll<HTMLButtonElement>('#alembic-upgrades .upgrade').forEach((b) => {
+    const u = ALEMBIC_UPGRADES.find((x) => x.id === b.dataset.aid)!;
+    const lvl = a.upgrades[u.id];
+    b.disabled = lvl >= u.max || a.essence < u.cost(lvl);
+  });
+}
+$('#alembic-upgrades').addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.upgrade');
+  if (!b) return;
+  if (buyAlembic(s.alembic, b.dataset.aid as never)) {
+    save(s);
+    renderAlembic();
+    renderPause();
+  }
+});
+
+function renderAlembic() {
+  renderShelf();
+  renderAlembicBoard();
+  renderAlembicUpgrades();
+}
+
+shelfEl.addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+  if (!b) return;
+  const z = Number(b.dataset.z);
+  aSelected = -1;
+  // tapping a chip twice drops it into the first empty cell
+  if (shelfPick === z) {
+    shelfPick = 0;
+    if (place(s.alembic, z) < 0) toast('The alembic is full. Dissolve something to make room.', 'warn');
+  } else shelfPick = z;
+  renderShelf();
+  renderAlembicBoard();
+});
+
+function onBond(from: number, to: number) {
+  const a = s.alembic;
+  const res = bond(a, from, to);
+  if (!res) return;
+  if (!res.ok) {
+    toast(
+      res.reason === 'sealed' ? 'A sealed compound has no hands left to bond.'
+      : res.reason === 'inert' ? 'Nothing to hold on to: one side has no open hands.'
+      : `Too many atoms. This vessel holds ${vesselMax(a)}.`,
+      'warn',
+    );
+    alembicEl.children[to]?.firstElementChild?.classList.add('shake');
+    return;
+  }
+  if (res.sealed) {
+    const named = NAMED[keyOf(res.atoms)];
+    if (res.firstEver) {
+      toast(`New compound: ${compoundName(res.atoms)}${named ? ` (${formula(res.atoms)})` : ''}. +${fmt(discoveryEssence(res.atoms))} essence`, 'good');
+      if (named?.lore) setTimeout(() => toast(named.lore!, 'arcane'), 700);
+    } else toast(`${compoundName(res.atoms)} sealed.`, 'info');
+  }
+  renderShelf();
+  renderAlembicBoard([to], res.firstEver ? 'discover' : 'pop');
+  save(s);
+}
+
+function onAlembicMove(from: number, to: number) {
+  const a = s.alembic;
+  a.board[to] = a.board[from];
+  a.board[from] = [];
+  renderAlembicBoard([to]);
+}
+
+function doDissolve(i: number) {
+  const atoms = dissolve(s.alembic, i);
+  if (atoms.length > 1) toast(`${describeTile(atoms)} dissolves back onto the shelf.`, 'info');
+  renderShelf();
+  renderAlembicBoard();
+}
+dissolveEl.addEventListener('click', () => {
+  if (aSelected < 0) return toast('Drag a tile here, or tap a tile and then tap here, to dissolve it.', 'info');
+  const i = aSelected;
+  aSelected = -1;
+  doDissolve(i);
+});
+
+function describeBond(from: number, to: number) {
+  const res = canBond(s.alembic, from, to);
+  if (!res) return idleBondInfo();
+  const lhs = `${describeTile(s.alembic.board[from])} + ${describeTile(s.alembic.board[to])}`;
+  if (!res.ok)
+    return setBondInfo(
+      res.reason === 'sealed' ? `${lhs}: a sealed compound won't bond.`
+      : res.reason === 'inert' ? `${lhs}: no open hands to join.`
+      : `${lhs}: more than ${vesselMax(s.alembic)} atoms.`,
+      'bad',
+    );
+  if (res.sealed)
+    return setBondInfo(`${lhs} → seals ${compoundName(res.atoms)}${res.firstEver ? ' (new!)' : ''} · ${fmt(baseEssence(res.atoms) * alembicMultiplier(s))} essence/s`, 'ok');
+  setBondInfo(`${lhs} → ${formula(res.atoms)}, ${openHands(res.atoms)} hand${openHands(res.atoms) === 1 ? '' : 's'} still open`, 'ok');
+}
+
+let aDrag: { from: number; ghost: HTMLElement; startX: number; startY: number; moved: boolean; over: number } | null = null;
+function aCellAt(x: number, y: number): number {
+  const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('.cell');
+  return hit && alembicEl.contains(hit) ? Number(hit.dataset.i) : -1;
+}
+const overDissolve = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest('#dissolve');
+
+alembicEl.addEventListener('pointerdown', (ev) => {
+  const cell = (ev.target as HTMLElement).closest<HTMLElement>('.cell');
+  if (!cell) return;
+  const i = Number(cell.dataset.i);
+  if (!s.alembic.board[i].length) return;
+  ev.preventDefault();
+  const tile = cell.firstElementChild as HTMLElement;
+  const ghost = tile.cloneNode(true) as HTMLElement;
+  const r = tile.getBoundingClientRect();
+  ghost.classList.add('ghost');
+  ghost.style.width = `${r.width}px`;
+  ghost.style.height = `${r.height}px`;
+  ghost.style.left = `${ev.clientX - r.width / 2}px`;
+  ghost.style.top = `${ev.clientY - r.height / 2}px`;
+  aDrag = { from: i, ghost, startX: ev.clientX, startY: ev.clientY, moved: false, over: -1 };
+});
+window.addEventListener('pointermove', (ev) => {
+  if (!aDrag) return;
+  if (!aDrag.moved && Math.hypot(ev.clientX - aDrag.startX, ev.clientY - aDrag.startY) > 6) {
+    aDrag.moved = true;
+    document.body.append(aDrag.ghost);
+    (alembicEl.children[aDrag.from] as HTMLElement).classList.add('lifted');
+  }
+  if (!aDrag.moved) return;
+  const w = aDrag.ghost.offsetWidth;
+  aDrag.ghost.style.left = `${ev.clientX - w / 2}px`;
+  aDrag.ghost.style.top = `${ev.clientY - w / 2}px`;
+  dissolveEl.classList.toggle('hot', overDissolve(ev.clientX, ev.clientY));
+  const over = aCellAt(ev.clientX, ev.clientY);
+  if (over !== aDrag.over) {
+    aDrag.over = over;
+    alembicEl.querySelectorAll('.over').forEach((p) => p.classList.remove('over'));
+    if (over >= 0 && over !== aDrag.from && s.alembic.board[over].length) {
+      (alembicEl.children[over] as HTMLElement).classList.add('over');
+      describeBond(aDrag.from, over);
+    } else setBondInfo(`Moving ${describeTile(s.alembic.board[aDrag.from])}`);
+  }
+});
+window.addEventListener('pointerup', (ev) => {
+  if (!aDrag) return;
+  const d = aDrag;
+  aDrag = null;
+  d.ghost.remove();
+  dissolveEl.classList.remove('hot');
+  if (d.moved) {
+    aSelected = -1;
+    if (overDissolve(ev.clientX, ev.clientY)) return doDissolve(d.from);
+    const to = aCellAt(ev.clientX, ev.clientY);
+    if (to < 0 || to === d.from) return renderAlembicBoard();
+    if (s.alembic.board[to].length) onBond(d.from, to);
+    else onAlembicMove(d.from, to);
+    return;
+  }
+  // tap on a tile
+  shelfPick = 0;
+  if (aSelected < 0) aSelected = d.from;
+  else if (aSelected === d.from) aSelected = -1;
+  else {
+    const from = aSelected;
+    aSelected = -1;
+    renderShelf();
+    return onBond(from, d.from);
+  }
+  renderShelf();
+  renderAlembicBoard();
+});
+window.addEventListener('pointercancel', () => {
+  if (!aDrag) return;
+  aDrag.ghost.remove();
+  aDrag = null;
+  renderAlembicBoard();
+});
+// tapping an empty cell places the picked shelf atom, or moves the selected tile
+alembicEl.addEventListener('click', (ev) => {
+  const cell = (ev.target as HTMLElement).closest<HTMLElement>('.cell');
+  if (!cell) return;
+  const i = Number(cell.dataset.i);
+  if (s.alembic.board[i].length) return;
+  if (shelfPick) {
+    const z = shelfPick;
+    if (place(s.alembic, z, i) >= 0) {
+      if (!s.alembic.shelf[z]) shelfPick = 0;
+      renderShelf();
+      renderAlembicBoard([i], 'spawn');
+    }
+  } else if (aSelected >= 0) {
+    const from = aSelected;
+    aSelected = -1;
+    onAlembicMove(from, i);
+  }
+});
+
 // ---------- grimoire ----------
+function compoundEntries(): string {
+  const a = s.alembic;
+  if (!a.compounds.length) return '';
+  const items = a.compounds
+    .map((k) => k.split(',').map(Number))
+    .sort((x, y) => baseEssence(x) - baseEssence(y))
+    .map((atoms) => {
+      const named = NAMED[keyOf(atoms)];
+      return `<li><span class="g-compound">${formula(atoms)}</span><div><b>${compoundName(atoms)}</b>
+        <div class="g-stats">${fmt(baseEssence(atoms) * alembicMultiplier(s))} essence/s each</div>${named?.lore ? `<p>${named.lore}</p>` : ''}</div></li>`;
+    });
+  return `<h3>Compounds recorded</h3><ul class="g-list">${items.join('')}</ul>`;
+}
+
 function renderGrimoire() {
   const entries = [...s.discovered].sort((a, b) => a - b).map((z) => {
     const e = el(z);
@@ -563,7 +923,7 @@ function renderGrimoire() {
     </article>
     <article class="page">
       <h3>Elements recorded</h3>
-      <ul class="g-list">${entries.join('')}</ul>
+      <ul class="g-list">${entries.join('')}</ul>${compoundEntries()}
       <p class="stats">${s.supernovae ? `${PRESTIGE.count}: ${s.supernovae} · ${PRESTIGE.currency[0].toUpperCase() + PRESTIGE.currency.slice(1)}: ${fmt(s.stardust)} (+${Math.round((stardustBonus(s) - 1) * 100)}% light) · ` : ''}Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
       <button id="reset" class="danger">Erase the crucible and start over</button>
     </article>`;
@@ -593,6 +953,8 @@ pauseEl.addEventListener('click', () => {
   save(s);
 });
 const etaEl = $('#spawn-eta');
+const essenceEl = $('#essence');
+const essenceRateEl = $('#essence-rate');
 let last = performance.now();
 let lastSave = Date.now();
 let lastUpgradeRefresh = 0;
@@ -602,11 +964,16 @@ function frame(now: number) {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
   const before = s.discovered.length;
-  const { spawned, apprenticed } = tick(s, dt);
-  if (!drag && (spawned.length || apprenticed.length)) {
+  const { spawned, apprenticed, distilled, ignited } = tick(s, dt);
+  if (!drag && (spawned.length || apprenticed.length || distilled.length || ignited)) {
     if (s.discovered.length !== before) renderTableCount();
     renderBoard(apprenticed.length ? apprenticed : spawned, apprenticed.length ? 'pop' : 'spawn');
   }
+  if (ignited) {
+    toast(`The bellows roar: ${STAGES[s.stage].name} ignites. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    renderStage(true);
+  }
+  if (distilled.length && view === 'alembic') renderShelf();
   lightEl.textContent = fmt(s.light);
   rateEl.textContent = `+${fmt(totalRate(s))}/s`;
   const interval = spawnInterval(s.upgrades.condenser);
@@ -619,6 +986,11 @@ function frame(now: number) {
     lastUpgradeRefresh = now;
     refreshUpgradeAffordability();
     renderStage();
+    if (alembicUnlocked(s)) {
+      essenceEl.textContent = fmt(s.alembic.essence);
+      essenceRateEl.textContent = `+${fmt(alembicRate(s))}/s`;
+      if (view === 'alembic') refreshAlembicAffordability();
+    }
     refreshBoosts();
     if (view === 'grimoire' && now - lastGrimoire > 2000) {
       lastGrimoire = now;
@@ -641,7 +1013,7 @@ document.addEventListener('visibilitychange', () => {
     // catch up on time spent hidden, at the offline rate, by reloading the save
     const r = load();
     s = r.state;
-    if (r.offlineGain) toast(`While you were away (${fmtTime(r.offlineSec)}): +${fmt(r.offlineGain)} light`, 'good');
+    if (r.offlineGain) toast(`While you were away (${fmtTime(r.offlineSec)}): +${fmt(r.offlineGain)} light${r.offlineEssence ? `, +${fmt(r.offlineEssence)} essence` : ''}`, 'good');
     last = performance.now();
     renderAll();
   }
@@ -649,6 +1021,12 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => save(s));
 
 function renderAll() {
+  const unlocked = alembicUnlocked(s);
+  $('#tab-alembic').toggleAttribute('hidden', !unlocked);
+  distillEl.toggleAttribute('hidden', !unlocked);
+  if (!unlocked && view === 'alembic') ($('.tab[data-view="lab"]') as HTMLButtonElement).click();
+  if (view === 'alembic') renderAlembic();
+  if (view === 'auto') renderAuto();
   renderBoard();
   renderStage(true);
   renderBoosts();
@@ -678,7 +1056,7 @@ $('#devtools').addEventListener('click', (ev) => {
 if (devMode) toast('Dev mode: rituals are free and ignore cooldowns. Open with ?dev=0 to turn off.', 'arcane');
 renderAll();
 if (loaded.offlineGain)
-  toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light`, 'good');
+  toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light${loaded.offlineEssence ? `, +${fmt(loaded.offlineEssence)} essence` : ''}`, 'good');
 else if (s.fusions === 0) toast('Hydrogen condenses on its own. Drag one hydrogen onto another.', 'info');
 requestAnimationFrame(frame);
 
