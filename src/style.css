@@ -236,3 +236,15 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 #auto-flag { color: var(--gold); }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 480px) { .tab { padding: 10px 9px; font-size: 14px; white-space: nowrap; } }
+
+/* family color shaded by weight, with a soft gradient for depth */
+.tile, .pt.found, .g-sym {
+  --shade: color-mix(in oklch, color-mix(in oklch, var(--fam, #666), white var(--lighten, 0%)), black var(--darken, 0%));
+  background: linear-gradient(155deg, color-mix(in oklch, var(--shade), white 18%), var(--shade) 55%, color-mix(in oklch, var(--shade), black 18%));
+}
+.tile .z {
+  top: 3px; left: 5px; font-size: clamp(10px, 22cqi, 16px); font-weight: 700; opacity: 1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+.tile .sym { margin-top: 10%; }
+.pt .z { font-size: clamp(7px, 24cqi, 12px); font-weight: 600; opacity: 0.95; }

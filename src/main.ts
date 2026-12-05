@@ -1,5 +1,5 @@
 import './style.css';
-import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el } from './elements';
+import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el, shadeStyle } from './elements';
 import { BOOSTS, boostSource, claim, isActive, readyIn, type BoostId } from './boosts';
 import {
   STAGES,
@@ -80,7 +80,7 @@ let selected = -1;
 
 function tileHTML(z: number) {
   const e = el(z);
-  return `<div class="tile fam-${e.family}" data-z="${z}"><span class="z">${z}</span><span class="sym">${e.symbol}</span></div>`;
+  return `<div class="tile fam-${e.family}" style="${shadeStyle(e)}" data-z="${z}"><span class="z">${z}</span><span class="sym">${e.symbol}</span></div>`;
 }
 
 function renderBoard(flash: number[] = [], kind = 'pop') {
@@ -414,7 +414,7 @@ function renderTable() {
   const cells = ELEMENTS.map((e) => {
     const has = found.has(e.z);
     const sealed = !has && e.z > ceiling(s);
-    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
+    return `<div class="pt ${has ? `fam-${e.family} found` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col};${has ? shadeStyle(e) : ''}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
       <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
   });
   cells.push(
@@ -485,7 +485,7 @@ function renderGrimoire() {
       z > 1 ? `fusing one costs ${fmt(fusionCost(z))}` : 'condensed from nothing',
       onBoard ? `${onBoard} on the board` : '',
     ].filter(Boolean).join(' · ');
-    return `<li><span class="g-sym fam-${e.family}">${e.symbol}</span><div><b>${e.z}. ${e.name}</b>
+    return `<li><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span><div><b>${e.z}. ${e.name}</b>
       <div class="g-stats">${stats}</div>${LORE[z] ? `<p>${LORE[z]}</p>` : ''}</div></li>`;
   });
   $('#grimoire').innerHTML = `

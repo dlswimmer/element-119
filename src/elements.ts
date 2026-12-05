@@ -80,6 +80,18 @@ export function el(z: number): ElementInfo {
   return ELEMENTS[z - 1];
 }
 
+/**
+ * Inline CSS that shades an element's family color: lighter periods are lighter,
+ * heavier periods darker, with a small step across the row so neighbors differ.
+ */
+export function shadeStyle(e: ElementInfo): string {
+  const period = e.row <= 7 ? e.row : e.row - 3; // f-block rows belong to periods 6 and 7
+  const t = (period - 1) / 6 + (e.col - 9.5) / 18 * 0.25; // ~-0.12 .. 1.12
+  const lighten = Math.max(0, (0.45 - t) * 60);
+  const darken = Math.max(0, (t - 0.45) * 60);
+  return `--lighten:${lighten.toFixed(0)}%;--darken:${darken.toFixed(0)}%`;
+}
+
 /** A few flavor lines for the Grimoire, keyed by atomic number. */
 export const LORE: Record<number, string> = {
   1: 'The first thing. Almost nothing, and almost everything.',
