@@ -1,0 +1,359 @@
+import './style.css';
+import { ELEMENTS, LORE, MAX_Z, el } from './elements';
+import {
+  UPGRADES,
+  buy,
+  canFuse,
+  discoveryBonus,
+  fuse,
+  load,
+  newState,
+  save,
+  spawn,
+  spawnInterval,
+  tick,
+  totalRate,
+  SAVE_KEY,
+  type State,
+} from './game';
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+const loaded = load();
+let s: State = loaded.state;
+
+// ---------- formatting ----------
+const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+function fmt(n: number): string {
+  if (n < 0) return '-' + fmt(-n);
+  if (n < 1000) return n < 10 ? n.toFixed(1).replace(/\.0$/, '') : Math.floor(n).toString();
+  const tier = Math.min(SUFFIX.length - 1, Math.floor(Math.log10(n) / 3));
+  const v = n / 1000 ** tier;
+  return (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v).toString()) + SUFFIX[tier];
+}
+function fmtTime(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+
+// ---------- toasts ----------
+function toast(msg: string, kind: 'info' | 'good' | 'warn' | 'arcane' = 'info') {
+  const t = document.createElement('div');
+  t.className = `toast ${kind}`;
+  t.textContent = msg;
+  const box = $('#toasts');
+  box.append(t);
+  while (box.children.length > 3) box.firstElementChild!.remove();
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ---------- tabs ----------
+let view = 'lab';
+document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
+  b.addEventListener('click', () => {
+    view = b.dataset.view!;
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === b));
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
+    if (view === 'table') renderTable();
+    if (view === 'grimoire') renderGrimoire();
+  }),
+);
+
+// ---------- board ----------
+const boardEl = $('#board');
+let selected = -1;
+
+function tileHTML(z: number) {
+  const e = el(z);
+  return `<div class="tile fam-${e.family}" data-z="${z}"><span class="z">${z}</span><span class="sym">${e.symbol}</span></div>`;
+}
+
+function renderBoard(flash: number[] = [], kind = 'pop') {
+  boardEl.style.setProperty('--n', String(s.size));
+  boardEl.innerHTML = s.board
+    .map((z, i) => `<div class="cell${i === selected ? ' selected' : ''}" data-i="${i}">${z ? tileHTML(z) : ''}</div>`)
+    .join('');
+  for (const i of flash) boardEl.children[i]?.firstElementChild?.classList.add(kind);
+}
+
+function onFuse(from: number, to: number) {
+  const res = fuse(s, from, to);
+  if (!res) return;
+  if (!res.ok) {
+    if (res.reason === '119') {
+      toast('Something on the other side of the table pushes back. Not yet.', 'arcane');
+      renderTable();
+    } else if (res.reason === 'beyond') toast(`Z = ${res.z}. There's nothing out there. Yet.`, 'warn');
+    else toast(`Forging ${el(res.z).name} needs ${fmt(res.need!)} light.`, 'warn');
+    boardEl.children[to]?.firstElementChild?.classList.add('shake');
+    return;
+  }
+  const e = el(res.z);
+  if (res.discovered) {
+    toast(`New element: ${e.name} (${e.symbol}). +${fmt(discoveryBonus(res.z))} light`, 'good');
+    if (LORE[res.z]) setTimeout(() => toast(LORE[res.z], 'arcane'), 700);
+  }
+  renderBoard([to], res.discovered ? 'discover' : 'pop');
+  renderTableCount();
+}
+
+function onMove(from: number, to: number) {
+  s.board[to] = s.board[from];
+  s.board[from] = 0;
+  renderBoard([to]);
+}
+
+// pointer handling: drag to fuse/move, or tap-select then tap-target
+let drag: { from: number; ghost: HTMLElement; startX: number; startY: number; moved: boolean; over: number } | null =
+  null;
+
+function cellAt(x: number, y: number): number {
+  const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('.cell');
+  return hit && boardEl.contains(hit) ? Number(hit.dataset.i) : -1;
+}
+
+function setPreview(i: number) {
+  boardEl.querySelectorAll('.preview').forEach((p) => p.remove());
+  boardEl.querySelectorAll('.over').forEach((p) => p.classList.remove('over'));
+  if (!drag || i < 0 || i === drag.from) return;
+  const cell = boardEl.children[i] as HTMLElement;
+  cell.classList.add('over');
+  const res = canFuse(s.board[drag.from], s.board[i], s);
+  if (!res) return;
+  const p = document.createElement('div');
+  p.className = 'preview' + (res.ok ? '' : ' bad');
+  p.textContent = res.ok ? `→ ${el(res.z).symbol}` : res.reason === '119' ? '→ ???' : res.reason === 'cost' ? `${fmt(res.need!)}✦` : '✕';
+  cell.append(p);
+}
+
+boardEl.addEventListener('pointerdown', (ev) => {
+  const cell = (ev.target as HTMLElement).closest<HTMLElement>('.cell');
+  if (!cell) return;
+  const i = Number(cell.dataset.i);
+  if (!s.board[i]) return;
+  ev.preventDefault();
+  const tile = cell.firstElementChild as HTMLElement;
+  const ghost = tile.cloneNode(true) as HTMLElement;
+  const r = tile.getBoundingClientRect();
+  ghost.classList.add('ghost');
+  ghost.style.width = `${r.width}px`;
+  ghost.style.height = `${r.height}px`;
+  ghost.style.left = `${ev.clientX - r.width / 2}px`;
+  ghost.style.top = `${ev.clientY - r.height / 2}px`;
+  drag = { from: i, ghost, startX: ev.clientX, startY: ev.clientY, moved: false, over: -1 };
+});
+
+window.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) > 6) {
+    drag.moved = true;
+    document.body.append(drag.ghost);
+    (boardEl.children[drag.from] as HTMLElement).classList.add('lifted');
+  }
+  if (!drag.moved) return;
+  const w = drag.ghost.offsetWidth;
+  drag.ghost.style.left = `${ev.clientX - w / 2}px`;
+  drag.ghost.style.top = `${ev.clientY - w / 2}px`;
+  const over = cellAt(ev.clientX, ev.clientY);
+  if (over !== drag.over) {
+    drag.over = over;
+    setPreview(over);
+  }
+});
+
+window.addEventListener('pointerup', (ev) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  d.ghost.remove();
+  setPreview(-1);
+  (boardEl.children[d.from] as HTMLElement)?.classList.remove('lifted');
+  if (d.moved) {
+    const to = cellAt(ev.clientX, ev.clientY);
+    selected = -1;
+    if (to < 0 || to === d.from) return renderBoard();
+    if (s.board[to]) onFuse(d.from, to);
+    else onMove(d.from, to);
+    return;
+  }
+  // tap
+  handleTap(d.from);
+});
+
+window.addEventListener('pointercancel', () => {
+  if (!drag) return;
+  drag.ghost.remove();
+  drag = null;
+  setPreview(-1);
+  renderBoard();
+});
+
+function handleTap(i: number) {
+  if (selected < 0) {
+    selected = i;
+  } else if (selected === i) {
+    selected = -1;
+  } else {
+    const from = selected;
+    selected = -1;
+    if (s.board[i]) return onFuse(from, i);
+    return onMove(from, i);
+  }
+  renderBoard();
+}
+
+// tapping an empty cell while something is selected moves it there
+boardEl.addEventListener('click', (ev) => {
+  const cell = (ev.target as HTMLElement).closest<HTMLElement>('.cell');
+  if (!cell) return;
+  const i = Number(cell.dataset.i);
+  if (!s.board[i] && selected >= 0) {
+    const from = selected;
+    selected = -1;
+    onMove(from, i);
+  }
+});
+
+$('#condense').addEventListener('click', () => {
+  const i = spawn(s);
+  if (i < 0) toast('The crucible is full. Fuse something.', 'warn');
+  else renderBoard([i], 'spawn');
+});
+
+// ---------- upgrades ----------
+const upgradesEl = $('#upgrades');
+function renderUpgrades() {
+  upgradesEl.innerHTML = UPGRADES.map((u) => {
+    const lvl = s.upgrades[u.id];
+    const maxed = lvl >= u.max;
+    const cost = u.cost(lvl);
+    return `<button class="upgrade" data-id="${u.id}" ${maxed || s.light < cost ? 'disabled' : ''}>
+      <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
+      <div class="u-desc">${u.describe(lvl)}</div>
+      <div class="u-cost">${maxed ? '' : `${fmt(cost)} light`}</div>
+    </button>`;
+  }).join('');
+}
+upgradesEl.addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.upgrade');
+  if (!b) return;
+  if (buy(s, b.dataset.id as never)) {
+    renderUpgrades();
+    if (b.dataset.id === 'expand') renderBoard();
+  }
+});
+function refreshUpgradeAffordability() {
+  upgradesEl.querySelectorAll<HTMLButtonElement>('.upgrade').forEach((b) => {
+    const u = UPGRADES.find((x) => x.id === b.dataset.id)!;
+    const lvl = s.upgrades[u.id];
+    b.disabled = lvl >= u.max || s.light < u.cost(lvl);
+  });
+}
+
+// ---------- periodic table ----------
+function renderTableCount() {
+  $('#table-count').textContent = `${s.discovered.filter((z) => z <= MAX_Z).length}/118`;
+}
+function renderTable() {
+  const found = new Set(s.discovered);
+  const cells = ELEMENTS.map((e) => {
+    const has = found.has(e.z);
+    return `<div class="pt ${has ? `fam-${e.family} found` : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col}" title="${has ? e.name : `Element ${e.z}`}">
+      <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
+  });
+  cells.push(
+    `<div class="pt locked${s.seen119 ? ' stirring' : ''}" style="grid-row:8;grid-column:1" title="${s.seen119 ? 'It pushed back.' : 'There is no element 119.'}">
+      <span class="z">119</span><span class="sym">?</span></div>`,
+  );
+  $('#ptable').innerHTML = cells.join('');
+}
+
+// ---------- grimoire ----------
+function renderGrimoire() {
+  const entries = [...s.discovered].sort((a, b) => a - b).map((z) => {
+    const e = el(z);
+    return `<li><span class="g-sym fam-${e.family}">${e.symbol}</span><div><b>${e.z}. ${e.name}</b>${
+      LORE[z] ? `<p>${LORE[z]}</p>` : ''
+    }</div></li>`;
+  });
+  $('#grimoire').innerHTML = `
+    <article class="page first">
+      <p class="hand">The first page was already written when you found this book.</p>
+      <p class="hand">"Start with the smallest thing. Fuse. When the table runs out, do not stop."</p>
+      <p class="hand sig">The signature is smudged, but the hand looks familiar.</p>
+    </article>
+    <article class="page">
+      <h3>Elements recorded</h3>
+      <ul class="g-list">${entries.join('')}</ul>
+      <p class="stats">Fusions performed: ${fmt(s.fusions)} · Light gathered: ${fmt(s.totalLight)}</p>
+      <button id="reset" class="danger">Erase the crucible and start over</button>
+    </article>`;
+  $('#reset').addEventListener('click', () => {
+    if (!confirm('Erase all progress? This cannot be undone.')) return;
+    localStorage.removeItem(SAVE_KEY);
+    s = newState();
+    selected = -1;
+    renderAll();
+  });
+}
+
+// ---------- main loop ----------
+const lightEl = $('#light');
+const rateEl = $('#rate');
+const barEl = $('#spawn-bar > div');
+let last = performance.now();
+let lastSave = Date.now();
+let lastUpgradeRefresh = 0;
+
+function frame(now: number) {
+  const dt = Math.min(1, (now - last) / 1000);
+  last = now;
+  const before = s.discovered.length;
+  const { spawned, apprenticed } = tick(s, dt);
+  if (!drag && (spawned.length || apprenticed.length)) {
+    if (s.discovered.length !== before) renderTableCount();
+    renderBoard(apprenticed.length ? apprenticed : spawned, apprenticed.length ? 'pop' : 'spawn');
+  }
+  lightEl.textContent = fmt(s.light);
+  rateEl.textContent = `+${fmt(totalRate(s))}/s`;
+  barEl.style.width = `${Math.min(100, (s.spawnClock / spawnInterval(s.upgrades.condenser)) * 100)}%`;
+  if (now - lastUpgradeRefresh > 250) {
+    lastUpgradeRefresh = now;
+    refreshUpgradeAffordability();
+  }
+  if (Date.now() - lastSave > 5000) {
+    lastSave = Date.now();
+    save(s);
+  }
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) save(s);
+  else {
+    // catch up on time spent hidden, at the offline rate, by reloading the save
+    const r = load();
+    s = r.state;
+    if (r.offlineGain) toast(`While you were away (${fmtTime(r.offlineSec)}): +${fmt(r.offlineGain)} light`, 'good');
+    last = performance.now();
+    renderAll();
+  }
+});
+window.addEventListener('pagehide', () => save(s));
+
+function renderAll() {
+  renderBoard();
+  renderUpgrades();
+  renderTableCount();
+  if (view === 'table') renderTable();
+  if (view === 'grimoire') renderGrimoire();
+}
+
+renderAll();
+if (loaded.offlineGain)
+  toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light`, 'good');
+else if (s.fusions === 0) toast('Condense some hydrogen, then drag one atom onto another.', 'info');
+requestAnimationFrame(frame);
+

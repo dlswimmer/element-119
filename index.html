@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14111c" />
+    <meta name="description" content="Fuse hydrogen all the way up the periodic table. Then keep going." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314111c'/%3E%3Ctext x='16' y='22' font-size='14' text-anchor='middle' fill='%23e9c46a' font-family='serif'%3E119%3C/text%3E%3C/svg%3E" />
+    <title>Element 119</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">Element <span>119</span></div>
+      <div class="light"><span id="light">0</span> light <small id="rate">+0/s</small></div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="lab" role="tab">Crucible</button>
+      <button class="tab" data-view="table" role="tab">Table <small id="table-count">1/118</small></button>
+      <button class="tab" data-view="grimoire" role="tab">Grimoire</button>
+    </nav>
+
+    <main>
+      <section id="view-lab" class="view active">
+        <div class="lab">
+          <div class="board-wrap">
+            <div id="board" class="board"></div>
+            <div class="board-actions">
+              <button id="condense" class="primary">Condense hydrogen</button>
+              <div id="spawn-bar" class="bar"><div></div></div>
+            </div>
+            <p class="hint">Drag one atom onto another to fuse them. Protons add up: H + H → He, He + He → Be. Past iron, fusion costs light.</p>
+          </div>
+          <aside class="shop">
+            <h2>Workshop</h2>
+            <div id="upgrades"></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="view-table" class="view">
+        <div id="ptable" class="ptable"></div>
+        <p class="hint center">Fill every slot. Fuse your way to Oganesson.</p>
+      </section>
+
+      <section id="view-grimoire" class="view">
+        <div id="grimoire" class="grimoire"></div>
+      </section>
+    </main>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
