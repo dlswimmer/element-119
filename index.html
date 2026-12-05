@@ -17,6 +17,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab active" data-view="lab" role="tab">Crucible</button>
       <button class="tab" data-view="table" role="tab">Table <small id="table-count">1/118</small></button>
+      <button class="tab" data-view="alembic" role="tab" id="tab-alembic" hidden>Alembic</button>
       <button class="tab" data-view="auto" role="tab">Automation <small id="auto-flag"></small></button>
       <button class="tab" data-view="grimoire" role="tab">Grimoire</button>
     </nav>
@@ -29,6 +30,7 @@
             <div id="board" class="board"></div>
             <div class="board-actions">
               <div id="release" class="release" title="Drop an atom here to release it back into light">Release</div>
+              <div id="distill" class="release distill" title="Drop an atom here to send it to the Alembic" hidden>Distill</div>
               <div class="condenser">
                 <div class="c-label"><span>Condenser <button id="pause" class="pause" aria-label="Pause condenser">⏸ Pause</button></span><span id="spawn-eta"></span></div>
                 <div id="spawn-bar" class="bar"><div></div></div>
@@ -57,6 +59,26 @@
       <section id="view-table" class="view">
         <div id="ptable" class="ptable"></div>
         <p class="hint center">Fill every slot. Faded elements are in your Grimoire from earlier runs but not yet forged in this one.</p>
+      </section>
+
+      <section id="view-alembic" class="view">
+        <div class="lab">
+          <div class="board-wrap">
+            <div class="essence"><span id="essence">0</span> essence <small id="essence-rate">+0/s</small></div>
+            <div id="bond-info" class="fuse-info">Tap an atom on the shelf to set it in the alembic.</div>
+            <div id="shelf" class="shelf"></div>
+            <div id="alembic" class="board alembic"></div>
+            <div class="board-actions">
+              <div id="dissolve" class="release" title="Drop a tile here to break it back into atoms on the shelf">Dissolve</div>
+              <span class="hint" id="vessel-note"></span>
+            </div>
+            <p class="hint">Drag one tile onto another to bond them. Each dot is an open hand. When every hand is joined the atoms seal into a compound, which gives off essence. Noble gases have no hands. Dissolving returns every atom to the shelf.</p>
+          </div>
+          <aside class="shop">
+            <h2>Athanor</h2>
+            <div id="alembic-upgrades"></div>
+          </aside>
+        </div>
       </section>
 
       <section id="view-auto" class="view">

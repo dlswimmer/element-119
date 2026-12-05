@@ -1,5 +1,8 @@
 import { IRON, MAX_Z } from './elements';
 import type { BoostState } from './boosts';
+import {
+  newAlembic, compoundLightBonus, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
+} from './chemistry';
 
 export const SAVE_KEY = 'element119.save.v1';
 export const OFFLINE_CAP_SEC = 8 * 3600;
@@ -52,6 +55,7 @@ export interface State {
   seen119: boolean;
   stage: number;
   boosts: BoostState;
+  alembic: AlembicState; // layer 1, revealed by the first Calcination and kept through it
 }
 
 export interface UpgradeDef {
@@ -138,6 +142,7 @@ export function newState(): State {
     seen119: false,
     stage: 0,
     boosts: { readyAt: {}, activeUntil: {} },
+    alembic: newAlembic(),
   };
 }
 
@@ -153,7 +158,7 @@ export function stardustBonus(s: State): number {
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * flareMultiplier(s);
+  return 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * compoundLightBonus(s.alembic) * flareMultiplier(s);
 }
 
 /** Solar flare boost doubles all light while active. */
@@ -373,6 +378,7 @@ export function stardustFor(s: State): number {
 export function supernova(s: State): number {
   if (!canSupernova(s)) return 0;
   const gain = stardustFor(s);
+  const prev = { ...s.upgrades };
   const fresh = newState();
   Object.assign(s, {
     ...fresh,
@@ -384,25 +390,69 @@ export function supernova(s: State): number {
     apprenticeMax: s.apprenticeMax,
     apprenticeFocus: s.apprenticeFocus,
     pureHydrogen: s.pureHydrogen,
+    alembic: s.alembic,
   });
+  const kept = keptLevels(s.alembic.upgrades.craft);
+  s.upgrades.condenser = Math.min(kept, prev.condenser);
+  s.upgrades.apprentice = Math.min(kept, prev.apprentice);
   return gain;
+}
+
+/** Each prima materia also adds 1% to essence, so Calcinating again feeds the Alembic. */
+export function primaEssenceBonus(s: State): number {
+  return 1 + 0.01 * s.stardust;
+}
+
+export function alembicRate(s: State): number {
+  return essenceRate(s.alembic, primaEssenceBonus(s));
+}
+
+/** Everything that multiplies a compound's base essence. */
+export function alembicMultiplier(s: State): number {
+  return essenceMultiplier(s.alembic) * primaEssenceBonus(s);
+}
+
+/** The Alembic (layer 1) appears after the first Calcination. */
+export function alembicUnlocked(s: State): boolean {
+  return s.supernovae > 0;
+}
+
+/** Send a crucible atom to the Alembic's shelf instead of releasing it as light. */
+export function distill(s: State, i: number): number {
+  const z = s.board[i];
+  if (!z || !alembicUnlocked(s)) return 0;
+  s.board[i] = 0;
+  shelve(s.alembic, z);
+  return z;
 }
 
 /** True when any automation the player owns is paused. */
 export function anyPaused(s: State): boolean {
-  return s.paused || (s.upgrades.apprentice > 0 && s.apprenticePaused);
+  const a = s.alembic.upgrades;
+  return (
+    s.paused ||
+    (s.upgrades.apprentice > 0 && s.apprenticePaused) ||
+    (a.distiller > 0 && s.alembic.distillerPaused) ||
+    (a.bellows > 0 && s.alembic.bellowsPaused)
+  );
 }
 
 export function setAllPaused(s: State, paused: boolean) {
   s.paused = paused;
   s.apprenticePaused = paused;
+  s.alembic.distillerPaused = paused;
+  s.alembic.bellowsPaused = paused;
 }
 
 /** Advance the simulation by dt seconds. Returns cells that changed by automation. */
-export function tick(s: State, dt: number): { spawned: number[]; apprenticed: number[] } {
+export function tick(s: State, dt: number): { spawned: number[]; apprenticed: number[]; distilled: number[]; ignited: boolean } {
   const spawned: number[] = [];
   const apprenticed: number[] = [];
+  const distilled: number[] = [];
+  let ignited = false;
   addLight(s, totalRate(s) * dt);
+  const a = s.alembic;
+  addEssence(a, alembicRate(s) * dt);
 
   if (!s.paused) s.spawnClock += dt;
   const interval = spawnInterval(s.upgrades.condenser);
@@ -429,7 +479,24 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
       apprenticed.push(pair[1]);
     }
   }
-  return { spawned, apprenticed };
+
+  if (a.upgrades.distiller > 0 && !a.distillerPaused) {
+    a.distillClock += dt;
+    const di = distillInterval(a.upgrades.distiller);
+    while (a.distillClock >= di) {
+      a.distillClock -= di;
+      const i = s.board.indexOf(a.distillZ);
+      if (i < 0) {
+        a.distillClock = 0;
+        break;
+      }
+      distill(s, i);
+      distilled.push(i);
+    }
+  }
+
+  if (a.upgrades.bellows > 0 && !a.bellowsPaused && ignite(s)) ignited = true;
+  return { spawned, apprenticed, distilled, ignited };
 }
 
 export function save(s: State) {
@@ -441,13 +508,15 @@ export function save(s: State) {
   }
 }
 
-export function load(): { state: State; offlineGain: number; offlineSec: number } {
+export function load(): { state: State; offlineGain: number; offlineSec: number; offlineEssence: number } {
   let state = newState();
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const saved = JSON.parse(raw);
       state = { ...newState(), ...saved };
+      const fresh = newAlembic();
+      state.alembic = { ...fresh, ...saved.alembic, upgrades: { ...fresh.upgrades, ...saved.alembic?.upgrades } };
       if (!saved.runFound) state.runFound = [...state.discovered]; // saves from before supernovae
     }
   } catch {
@@ -456,6 +525,8 @@ export function load(): { state: State; offlineGain: number; offlineSec: number 
   const offlineSec = Math.min(OFFLINE_CAP_SEC, Math.max(0, (Date.now() - state.lastSeen) / 1000));
   const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE : 0;
   if (offlineGain) addLight(state, offlineGain);
+  const offlineEssence = offlineSec > 30 ? alembicRate(state) * offlineSec * OFFLINE_RATE : 0;
+  if (offlineEssence) addEssence(state.alembic, offlineEssence);
   state.lastSeen = Date.now();
-  return { state, offlineGain, offlineSec };
+  return { state, offlineGain, offlineSec, offlineEssence };
 }
