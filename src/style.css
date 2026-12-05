@@ -264,3 +264,9 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .devtools h2 { width: 100%; margin: 0; }
 .devtools button { background: var(--panel); border: 1px dashed var(--arcane); color: var(--arcane); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
 .devtools[hidden] { display: none; }
+
+/* Keep drags away from the phone's edge-swipe back gesture */
+html, body { overscroll-behavior: none; }
+@media (max-width: 760px) and (pointer: coarse) {
+  .board-wrap { padding: 0 18px; }
+}
