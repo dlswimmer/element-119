@@ -78,11 +78,13 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .tile .z { position: absolute; top: 4px; left: 6px; font-size: clamp(9px, 16cqi, 13px); opacity: 0.85; }
 .ghost { position: fixed; z-index: 50; pointer-events: none; transform: scale(1.08); box-shadow: 0 10px 24px rgb(0 0 0 / 0.5); }
 
-.preview {
-  position: absolute; inset: auto 0 -4px 0; margin: auto; width: max-content; padding: 1px 6px;
-  font-size: 12px; background: #000c; border-radius: 6px; z-index: 5; pointer-events: none;
+.fuse-info {
+  min-height: 2.6em; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 6px 12px; margin-bottom: 8px; border-radius: var(--radius); background: var(--panel);
+  color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums;
 }
-.preview.bad { color: var(--bad); }
+.fuse-info.ok { color: var(--ink); background: #2c2a1a; box-shadow: inset 0 0 0 1px var(--gold); }
+.fuse-info.bad { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
 
 .fam-nonmetal { --fam: var(--f-nonmetal); }
 .fam-noble { --fam: var(--f-noble); }

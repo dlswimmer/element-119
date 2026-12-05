@@ -81,6 +81,7 @@ function renderBoard(flash: number[] = [], kind = 'pop') {
     .map((z, i) => `<div class="cell${i === selected ? ' selected' : ''}" data-i="${i}">${z ? tileHTML(z) : ''}</div>`)
     .join('');
   for (const i of flash) boardEl.children[i]?.firstElementChild?.classList.add(kind);
+  if (!drag) idleInfo();
 }
 
 function onFuse(from: number, to: number) {
@@ -140,18 +141,41 @@ function cellAt(x: number, y: number): number {
   return hit && boardEl.contains(hit) ? Number(hit.dataset.i) : -1;
 }
 
+const infoEl = $('#fuse-info');
+function setInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
+  infoEl.textContent = text;
+  infoEl.className = `fuse-info ${kind}`;
+}
+function idleInfo() {
+  if (selected >= 0 && s.board[selected])
+    setInfo(`${el(s.board[selected]).name} selected. Tap a partner to fuse, or an empty cell to move.`);
+  else setInfo('Drag an atom onto another to fuse.');
+}
+
+/** Describe fusing a into b in the banner above the board. */
+function describeFusion(a: number, b: number) {
+  const res = canFuse(a, b, s);
+  if (!res) return idleInfo();
+  const lhs = `${el(a).symbol} + ${el(b).symbol}`;
+  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.discovered ? ' (new!)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
+  const why =
+    res.reason === '119' ? `${lhs} → ??? Something pushes back.`
+    : res.reason === 'beyond' ? `${lhs} → Z ${res.z}. Nothing exists out there.`
+    : res.reason === 'balance' ? `${lhs}: too lopsided. Partners must be at least half the size.`
+    : res.reason === 'stage' ? `${lhs} → ${el(res.z).name}: locked until the next stellar stage.`
+    : `${lhs} → ${el(res.z).name}: needs ${fmt(res.need!)} light.`;
+  setInfo(why, 'bad');
+}
+
 function setPreview(i: number) {
-  boardEl.querySelectorAll('.preview').forEach((p) => p.remove());
   boardEl.querySelectorAll('.over').forEach((p) => p.classList.remove('over'));
-  if (!drag || i < 0 || i === drag.from) return;
-  const cell = boardEl.children[i] as HTMLElement;
-  cell.classList.add('over');
-  const res = canFuse(s.board[drag.from], s.board[i], s);
-  if (!res) return;
-  const p = document.createElement('div');
-  p.className = 'preview' + (res.ok ? '' : ' bad');
-  p.textContent = res.ok ? `→ ${el(res.z).symbol} · ${fmt(res.cost)}` : res.reason === '119' ? '→ ???' : res.reason === 'balance' ? 'too small' : res.reason === 'stage' ? '🔒' : res.reason === 'cost' ? `need ${fmt(res.need!)}` : '✕';
-  cell.append(p);
+  if (!drag || i < 0 || i === drag.from || !s.board[i]) {
+    if (drag) setInfo(`Moving ${el(s.board[drag.from]).name}`);
+    else idleInfo();
+    return;
+  }
+  (boardEl.children[i] as HTMLElement).classList.add('over');
+  describeFusion(s.board[drag.from], s.board[i]);
 }
 
 boardEl.addEventListener('pointerdown', (ev) => {
