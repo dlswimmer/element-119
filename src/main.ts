@@ -340,7 +340,7 @@ function renderStage(force = false) {
   const atGoalStage = s.stage >= SUPERNOVA_STAGE;
   const goalMissing: number[] = [];
   for (let z = 1; z <= goalZ; z++) if (!s.runFound.includes(z)) goalMissing.push(z);
-  const goalHTML = `<div class="goal">
+  const goalHTML = !atGoalStage ? '' : `<div class="goal">
       <div class="goal-head"><span>Goal: ${PRESTIGE.name}</span><span>${forged}/${goalZ}</span></div>
       <div class="bar goal-bar"><div style="width:${(forged / goalZ) * 100}%"></div></div>
       <p class="s-next">${atGoalStage
