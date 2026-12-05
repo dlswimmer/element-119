@@ -1,4 +1,4 @@
-import { IRON, MAX_Z } from './elements';
+import { IRON, MAX_Z, el } from './elements';
 import type { BoostState } from './boosts';
 import {
   newAlembic, compoundLightBonus, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
@@ -56,6 +56,7 @@ export interface State {
   stage: number;
   boosts: BoostState;
   alembic: AlembicState; // layer 1, revealed by the first Calcination and kept through it
+  nurseryV2?: boolean; // nursery levels now add one element each; older saves are halved on load
 }
 
 export interface UpgradeDef {
@@ -84,9 +85,9 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: 'nursery',
     name: 'Stellar nursery',
-    max: 12,
-    cost: (l) => Math.ceil(150 * 3 ** l),
-    describe: (l) => (l ? `New atoms range from H to Z = ${spawnMax(l)}, evenly mixed` : 'Condense heavier atoms alongside hydrogen'),
+    max: 6,
+    cost: (l) => Math.ceil(150 * 9 ** l),
+    describe: (l) => (l ? `New atoms range from H to ${el(spawnMax(l)).name}, evenly mixed` : 'Condense heavier atoms alongside hydrogen'),
   },
   {
     id: 'apprentice',
@@ -113,9 +114,9 @@ export function spawnInterval(lvl: number): number {
 export function apprenticeInterval(lvl: number): number {
   return Math.max(2, 30 * 0.85 ** (lvl - 1));
 }
-/** Heaviest atom the nursery can condense. Spawns are spread evenly from H up to this. */
+/** Heaviest atom the nursery can condense. Each level adds one element. Spawns are spread evenly from H up to this. */
 export function spawnMax(lvl: number): number {
-  return 1 + Math.ceil(lvl / 2);
+  return 1 + lvl;
 }
 
 export function newState(): State {
@@ -143,6 +144,7 @@ export function newState(): State {
     stage: 0,
     boosts: { readyAt: {}, activeUntil: {} },
     alembic: newAlembic(),
+    nurseryV2: true,
   };
 }
 
@@ -281,7 +283,8 @@ export function addLight(s: State, n: number) {
 
 export function spawnZ(s: State): number {
   if (s.pureHydrogen) return 1;
-  return 1 + Math.floor(Math.random() * spawnMax(s.upgrades.nursery));
+  // the current stage also limits what can condense; spread evenly over what's allowed
+  return 1 + Math.floor(Math.random() * Math.min(ceiling(s), spawnMax(s.upgrades.nursery)));
 }
 
 /** Put one new atom on a random empty cell. Returns the cell index, or -1 if full. */
@@ -290,7 +293,7 @@ export function spawn(s: State): number {
   s.board.forEach((z, i) => z || empty.push(i));
   if (!empty.length) return -1;
   const i = empty[Math.floor(Math.random() * empty.length)];
-  const z = Math.min(ceiling(s), spawnZ(s));
+  const z = spawnZ(s);
   s.board[i] = z;
   if (!s.runFound.includes(z)) s.runFound.push(z);
   if (!s.discovered.includes(z)) s.discovered.push(z);
@@ -516,6 +519,7 @@ export function load(): { state: State; offlineGain: number; offlineSec: number;
       const saved = JSON.parse(raw);
       state = { ...newState(), ...saved };
       const fresh = newAlembic();
+      if (!saved.nurseryV2) state.upgrades.nursery = Math.ceil((saved.upgrades?.nursery ?? 0) / 2);
       state.alembic = { ...fresh, ...saved.alembic, upgrades: { ...fresh.upgrades, ...saved.alembic?.upgrades } };
       if (!saved.runFound) state.runFound = [...state.discovered]; // saves from before supernovae
     }

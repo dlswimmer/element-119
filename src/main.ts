@@ -23,6 +23,7 @@ import {
   newState,
   save,
   spawnInterval,
+  spawnMax,
   tick,
   totalRate,
   atomRate,
@@ -367,6 +368,7 @@ function renderStage(force = false) {
   const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${stardustFor(s)}`;
   if (!force && key === stageKey) return;
   stageKey = key;
+  renderUpgrades(); // nursery notes depend on the stage
   let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
   if (next) {
     const req = missing.length
@@ -486,7 +488,7 @@ function renderUpgrades() {
     const cost = u.cost(lvl);
     return `<button class="upgrade" data-id="${u.id}" ${maxed || s.light < cost ? 'disabled' : ''}>
       <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
-      <div class="u-desc">${u.describe(lvl)}</div>
+      <div class="u-desc">${u.describe(lvl)}${u.id === 'nursery' && lvl && spawnMax(lvl) > ceiling(s) ? `. ${STAGES[s.stage].name} holds them to ${el(ceiling(s)).name} for now` : ''}</div>
       <div class="u-cost">${maxed ? '' : `${fmt(cost)} light`}</div>
     </button>`;
   }).join('');
