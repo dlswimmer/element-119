@@ -632,6 +632,20 @@ function renderAll() {
 
 // Rituals only exist in dev mode or with an ad source
 document.querySelector('#rituals')!.toggleAttribute('hidden', !boostSource());
+document.querySelector('#devtools')!.toggleAttribute('hidden', !devMode);
+// Dev-only: fast-forward active play (condenser, apprentice, light) to test pacing.
+$('#devtools').addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  if (b.dataset.skip) {
+    const total = Number(b.dataset.skip);
+    for (let t = 0; t < total; t++) tick(s, 1);
+    toast(`Skipped ${fmtTime(total)} of active time.`, 'arcane');
+  }
+  if (b.dataset.light) s.light = Math.max(1, s.light) * Number(b.dataset.light);
+  save(s);
+  renderAll();
+});
 if (devMode) toast('Dev mode: rituals are free and ignore cooldowns. Open with ?dev=0 to turn off.', 'arcane');
 renderAll();
 if (loaded.offlineGain)

@@ -259,3 +259,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .nova-btn span { font-weight: 600; font-size: 13px; }
 .nova-hint { font-style: italic; }
 .pt.found.remembered { opacity: 0.45; }
+
+.devtools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.devtools h2 { width: 100%; margin: 0; }
+.devtools button { background: var(--panel); border: 1px dashed var(--arcane); color: var(--arcane); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.devtools[hidden] { display: none; }
