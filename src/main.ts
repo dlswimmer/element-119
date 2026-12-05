@@ -152,6 +152,13 @@ function idleInfo() {
   else setInfo('Drag an atom onto another to fuse.');
 }
 
+function etaFor(need: number): string {
+  const rate = totalRate(s);
+  if (rate <= 0) return '';
+  const sec = Math.ceil((need - s.light) / rate);
+  return sec < 3600 ? ` (about ${sec < 60 ? `${sec}s` : `${Math.ceil(sec / 60)}m`})` : '';
+}
+
 /** Describe fusing a into b in the banner above the board. */
 function describeFusion(a: number, b: number) {
   const res = canFuse(a, b, s);
@@ -163,7 +170,7 @@ function describeFusion(a: number, b: number) {
     : res.reason === 'beyond' ? `${lhs} → Z ${res.z}. Nothing exists out there.`
     : res.reason === 'balance' ? `${lhs}: too lopsided. Partners must be at least half the size.`
     : res.reason === 'stage' ? `${lhs} → ${el(res.z).name}: locked until the next stellar stage.`
-    : `${lhs} → ${el(res.z).name}: needs ${fmt(res.need!)} light.`;
+    : `${lhs} → ${el(res.z).name}: needs ${fmt(res.need!)} light${etaFor(res.need!)}.`;
   setInfo(why, 'bad');
 }
 
@@ -462,6 +469,9 @@ function frame(now: number) {
     refreshUpgradeAffordability();
     renderStage();
     refreshBoosts();
+    // keep the fusion banner current while an atom is held over a partner
+    if (drag?.moved && drag.over >= 0) setPreview(drag.over);
+    else if (!drag && selected >= 0) idleInfo();
   }
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
