@@ -317,7 +317,7 @@ function renderStage(force = false) {
   const affordable = next ? s.light >= next.cost : false;
   const fuel = fuelCount(s);
   const nova = canSupernova(s);
-  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${nova ? stardustFor(s) : 0}`;
+  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${stardustFor(s)}`;
   if (!force && key === stageKey) return;
   stageKey = key;
   let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
@@ -334,14 +334,28 @@ function renderStage(force = false) {
       <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
       <p class="s-next">${req}</p>`;
   }
-  const novaHTML = nova
-    ? `<div class="nova"><button id="supernova" class="nova-btn">${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
-        <p class="s-next">${PRESTIGE.blurb} One ${PRESTIGE.currency} per element forged this run, each worth +2% light forever. Push further first for more.</p></div>`
-    : s.stage >= SUPERNOVA_STAGE - 1
-      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning for ${PRESTIGE.name}.</p>`
-      : '';
-  stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
-    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}${novaHTML}`;
+  // The run's goal (Calcination at iron) is always visible, with progress.
+  const goalZ = 26;
+  const forged = s.runFound.filter((z) => z <= goalZ).length;
+  const atGoalStage = s.stage >= SUPERNOVA_STAGE;
+  const goalMissing: number[] = [];
+  for (let z = 1; z <= goalZ; z++) if (!s.runFound.includes(z)) goalMissing.push(z);
+  const goalHTML = `<div class="goal">
+      <div class="goal-head"><span>Goal: ${PRESTIGE.name}</span><span>${forged}/${goalZ}</span></div>
+      <div class="bar goal-bar"><div style="width:${(forged / goalZ) * 100}%"></div></div>
+      <p class="s-next">${atGoalStage
+        ? goalMissing.length
+          ? `Forge the rest up to iron to unlock it. Missing: ${goalMissing.slice(0, 8).map((z) => el(z).symbol).join(', ')}${goalMissing.length > 8 ? ` +${goalMissing.length - 8} more` : ''}.`
+          : 'Ready. Calcinate now, or push further first for more prima materia.'
+        : `Forge every element up to iron. Reach silicon burning to get there.`}</p>
+    </div>`;
+  const novaHTML = atGoalStage
+    ? `<div class="nova"><button id="supernova" class="nova-btn" ${nova ? '' : 'disabled'}>${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
+        <p class="s-next">${PRESTIGE.blurb} One ${PRESTIGE.currency} per element forged this run, each worth +2% light forever.</p></div>`
+    : '';
+  const pushFurther = atGoalStage && next ? `<p class="s-label further">Or push further</p>` : '';
+  stageEl.innerHTML = `${goalHTML}<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
+    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${novaHTML}${pushFurther}${nextHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
   if ((ev.target as HTMLElement).closest('#supernova')) {
