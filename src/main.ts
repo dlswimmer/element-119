@@ -38,13 +38,13 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 
 // Player-facing names for the first prestige (internally still "supernova" / "stardust").
 const PRESTIGE = {
-  name: 'Nigredo',
-  button: 'Begin the Nigredo',
+  name: 'Calcination',
+  button: 'Calcinate the crucible',
   currency: 'prima materia',
-  count: 'Nigredos performed',
+  count: 'Calcinations',
   blurb:
-    'The first stage of the Great Work: blacken the crucible, burn everything in it back to formless matter. The board, light, upgrades and stages reset; the Grimoire stays.',
-  done: (gain: number) => `The crucible blackens and falls silent. +${gain} prima materia. The Work begins again.`,
+    'The first operation of the Art: burn everything in the crucible down to ash. The board, light, upgrades and stages reset; the Grimoire stays.',
+  done: (gain: number) => `The crucible burns down to white ash. +${gain} prima materia. The Work begins again.`,
 };
 
 const devMode = initDevMode();
@@ -335,7 +335,7 @@ function renderStage(force = false) {
     ? `<div class="nova"><button id="supernova" class="nova-btn">${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
         <p class="s-next">${PRESTIGE.blurb} One ${PRESTIGE.currency} per element forged this run, each worth +2% light forever. Push further first for more.</p></div>`
     : s.stage >= SUPERNOVA_STAGE - 1
-      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning to begin the ${PRESTIGE.name}.</p>`
+      ? `<p class="s-next nova-hint">Forge every element up to iron during silicon burning for ${PRESTIGE.name}.</p>`
       : '';
   stageEl.innerHTML = `<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
     <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${nextHTML}${novaHTML}`;
