@@ -39,6 +39,7 @@ export interface State {
   fusions: number;
   lastSeen: number;
   spawnClock: number;
+  paused: boolean; // condenser paused by the player
   apprenticeClock: number;
   seen119: boolean;
   stage: number;
@@ -116,6 +117,7 @@ export function newState(): State {
     fusions: 0,
     lastSeen: Date.now(),
     spawnClock: 0,
+    paused: false,
     apprenticeClock: 0,
     seen119: false,
     stage: 0,
@@ -303,7 +305,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
   const apprenticed: number[] = [];
   addLight(s, totalRate(s) * dt);
 
-  s.spawnClock += dt;
+  if (!s.paused) s.spawnClock += dt;
   const interval = spawnInterval(s.upgrades.condenser);
   while (s.spawnClock >= interval) {
     s.spawnClock -= interval;

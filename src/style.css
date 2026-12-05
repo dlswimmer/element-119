@@ -208,3 +208,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .b-wait { color: var(--quiet); font-weight: normal; font-size: 13px; }
 .b-active { color: var(--gold); font-weight: normal; font-size: 13px; }
 .shop > h2:not(:first-child) { margin-top: 4px; }
+
+.pause {
+  margin-left: 6px; padding: 1px 8px; font-size: 12px; border-radius: 999px;
+  background: none; border: 1px solid var(--panel-2); color: var(--quiet);
+}
+.pause.on { border-color: var(--gold); color: var(--gold); }
+.bar.paused > div { opacity: 0.25; }

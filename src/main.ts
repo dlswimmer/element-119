@@ -443,6 +443,16 @@ function renderGrimoire() {
 const lightEl = $('#light');
 const rateEl = $('#rate');
 const barEl = $('#spawn-bar > div');
+const pauseEl = $<HTMLButtonElement>('#pause');
+function renderPause() {
+  pauseEl.textContent = s.paused ? '▶ Resume' : '⏸ Pause';
+  pauseEl.classList.toggle('on', s.paused);
+}
+pauseEl.addEventListener('click', () => {
+  s.paused = !s.paused;
+  renderPause();
+  save(s);
+});
 const etaEl = $('#spawn-eta');
 let last = performance.now();
 let lastSave = Date.now();
@@ -463,7 +473,8 @@ function frame(now: number) {
   const full = s.board.every((z) => z);
   barEl.style.width = full ? '100%' : `${Math.min(100, (s.spawnClock / interval) * 100)}%`;
   barEl.parentElement!.classList.toggle('full', full);
-  etaEl.textContent = full ? 'Crucible full' : `next atom in ${Math.max(0, interval - s.spawnClock).toFixed(1)}s`;
+  barEl.parentElement!.classList.toggle('paused', s.paused);
+  etaEl.textContent = s.paused ? 'Paused' : full ? 'Crucible full' : `next atom in ${Math.max(0, interval - s.spawnClock).toFixed(1)}s`;
   if (now - lastUpgradeRefresh > 250) {
     lastUpgradeRefresh = now;
     refreshUpgradeAffordability();
@@ -497,6 +508,7 @@ function renderAll() {
   renderBoard();
   renderStage(true);
   renderBoosts();
+  renderPause();
   renderUpgrades();
   renderTableCount();
   if (view === 'table') renderTable();
