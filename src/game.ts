@@ -3,7 +3,7 @@ import type { BoostState } from './boosts';
 
 export const SAVE_KEY = 'element119.save.v1';
 export const OFFLINE_CAP_SEC = 8 * 3600;
-export const OFFLINE_RATE = 0.25;
+export const OFFLINE_RATE = 0.1;
 
 export interface Stage {
   name: string;
@@ -17,9 +17,9 @@ export interface Stage {
 export const STAGES: Stage[] = [
   { name: 'Hydrogen burning', ceiling: 2, cost: 0, fuel: 1, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
   { name: 'Helium burning', ceiling: 8, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium fuses into carbon and oxygen.' },
-  { name: 'Carbon burning', ceiling: 12, cost: 5000, fuel: 6, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
-  { name: 'Oxygen burning', ceiling: 16, cost: 5e5, fuel: 8, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
-  { name: 'Silicon burning', ceiling: 26, cost: 1e7, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron.' },
+  { name: 'Carbon burning', ceiling: 12, cost: 8000, fuel: 6, blurb: 'Carbon ignites, forging neon, sodium and magnesium.' },
+  { name: 'Oxygen burning', ceiling: 16, cost: 2e5, fuel: 8, blurb: 'Oxygen burns into silicon, phosphorus and sulfur.' },
+  { name: 'Silicon burning', ceiling: 26, cost: 3e6, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron.' },
   { name: 'Weak s-process', ceiling: 40, cost: 3e7, fuel: 26, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
   { name: 'Main s-process', ceiling: 83, cost: 3e8, fuel: 26, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
   { name: 'Rapid neutron capture', ceiling: 92, cost: 3e9, fuel: 26, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium and uranium.' },
@@ -150,7 +150,7 @@ export function stardustBonus(s: State): number {
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 1.5 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * flareMultiplier(s);
+  return 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * flareMultiplier(s);
 }
 
 /** Solar flare boost doubles all light while active. */
