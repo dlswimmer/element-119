@@ -1,5 +1,5 @@
 import './style.css';
-import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el, shadeStyle } from './elements';
+import { ELEMENTS, IRON as IRON_Z, LORE, MAX_Z, el, nameZ, shadeStyle, symZ } from './elements';
 import { BOOSTS, boostSource, claim, initDevMode, isActive, readyIn, type BoostId } from './boosts';
 import {
   STAGES,
@@ -153,17 +153,17 @@ function onFuse(from: number, to: number) {
     else if (res.reason === 'balance')
       toast('Too lopsided. An atom only fuses with a partner at least half its size.', 'warn');
     else if (res.reason === 'stage')
-      toast(`${STAGES[s.stage].name} can't forge ${el(res.z).name}. Ignite the next stage.`, 'warn');
-    else toast(`Forging ${el(res.z).name} needs ${fmt(res.need!)} light.`, 'warn');
+      toast(`${STAGES[s.stage].name} can't forge ${nameZ(res.z)}. Ignite the next stage.`, 'warn');
+    else toast(`Forging ${nameZ(res.z)} needs ${fmt(res.need!)} light.`, 'warn');
     boardEl.children[to]?.firstElementChild?.classList.add('shake');
     return;
   }
   const e = el(res.z);
   if (res.firstEver) {
-    toast(`New element: ${e.name} (${e.symbol}). +${fmt(discoveryBonus(res.z))} light`, 'good');
+    toast(`New element: ${e.name} (${e.symbol}, ${e.z}). +${fmt(discoveryBonus(res.z))} light`, 'good');
     if (LORE[res.z]) setTimeout(() => toast(LORE[res.z], 'arcane'), 700);
   } else if (res.discovered) {
-    toast(`${e.name} forged again this run. +${fmt(discoveryBonus(res.z))} light`, 'good');
+    toast(`${nameZ(e.z)} forged again this run. +${fmt(discoveryBonus(res.z))} light`, 'good');
   }
   renderBoard([to], res.discovered ? 'discover' : 'pop');
   renderTableCount();
@@ -189,7 +189,7 @@ function overDistill(x: number, y: number): boolean {
 }
 function doDistill(i: number) {
   const z = distill(s, i);
-  if (z) toast(`${el(z).name} distilled to the Alembic's shelf (${s.alembic.shelf[z]} there).`, 'arcane');
+  if (z) toast(`${nameZ(z)} distilled to the Alembic's shelf (${s.alembic.shelf[z]} there).`, 'arcane');
   renderBoard();
 }
 distillEl.addEventListener('click', () => {
@@ -201,7 +201,7 @@ distillEl.addEventListener('click', () => {
 function doRelease(i: number) {
   const z = s.board[i];
   const v = release(s, i);
-  if (v) toast(`Released ${el(z).name}. +${fmt(v)} light`, 'info');
+  if (v) toast(`Released ${nameZ(z)}. +${fmt(v)} light`, 'info');
   renderBoard();
 }
 releaseEl.addEventListener('click', () => {
@@ -223,7 +223,7 @@ function setInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
 }
 function idleInfo() {
   if (selected >= 0 && s.board[selected])
-    setInfo(`${el(s.board[selected]).name} selected. Tap a partner to fuse, or an empty cell to move.`);
+    setInfo(`${nameZ(s.board[selected])} selected. Tap a partner to fuse, or an empty cell to move.`);
   else setInfo('Drag an atom onto another to fuse.');
 }
 
@@ -238,21 +238,21 @@ function etaFor(need: number): string {
 function describeFusion(a: number, b: number) {
   const res = canFuse(a, b, s);
   if (!res) return idleInfo();
-  const lhs = `${el(a).symbol} + ${el(b).symbol}`;
-  if (res.ok) return setInfo(`${lhs} → ${el(res.z).name}${res.firstEver ? ' (new!)' : res.discovered ? ' (new this run)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
+  const lhs = `${symZ(a)} + ${symZ(b)}`;
+  if (res.ok) return setInfo(`${lhs} → ${nameZ(res.z)}${res.firstEver ? ' (new!)' : res.discovered ? ' (new this run)' : ''} · costs ${fmt(res.cost)} light`, 'ok');
   const why =
     res.reason === '119' ? `${lhs} → ??? Something pushes back.`
     : res.reason === 'beyond' ? `${lhs} → Z ${res.z}. Nothing exists out there.`
     : res.reason === 'balance' ? `${lhs}: too lopsided. Partners must be at least half the size.`
-    : res.reason === 'stage' ? `${lhs} → ${el(res.z).name}: locked until the next stellar stage.`
-    : `${lhs} → ${el(res.z).name}: needs ${fmt(res.need!)} light${etaFor(res.need!)}.`;
+    : res.reason === 'stage' ? `${lhs} → ${nameZ(res.z)}: locked until the next stellar stage.`
+    : `${lhs} → ${nameZ(res.z)}: needs ${fmt(res.need!)} light${etaFor(res.need!)}.`;
   setInfo(why, 'bad');
 }
 
 function setPreview(i: number) {
   boardEl.querySelectorAll('.over').forEach((p) => p.classList.remove('over'));
   if (!drag || i < 0 || i === drag.from || !s.board[i]) {
-    if (drag) setInfo(`Moving ${el(s.board[drag.from]).name}`);
+    if (drag) setInfo(`Moving ${nameZ(s.board[drag.from])}`);
     else idleInfo();
     return;
   }
@@ -372,13 +372,13 @@ function renderStage(force = false) {
   let nextHTML = '<p class="s-next">The last stage. Every square of the table is within reach.</p>';
   if (next) {
     const req = missing.length
-      ? `First discover every element up to ${el(cur.ceiling).name}. Missing: ${missing
+      ? `First discover every element up to ${nameZ(cur.ceiling)}. Missing: ${missing
           .slice(0, 6)
-          .map((z) => el(z).symbol)
+          .map(symZ)
           .join(', ')}${missing.length > 6 ? ` +${missing.length - 6} more` : ''}.`
       : fuel
-        ? `Burns all ${fuel} ${el(fuelZ(s)).name} on the board as fuel. Forges up to ${el(next.ceiling).name}.`
-        : `Needs ${el(fuelZ(s)).name} on the board to burn as fuel. Forges up to ${el(next.ceiling).name}.`;
+        ? `Burns all ${fuel} ${nameZ(fuelZ(s))} on the board as fuel. Forges up to ${nameZ(next.ceiling)}.`
+        : `Needs ${nameZ(fuelZ(s))} on the board to burn as fuel. Forges up to ${nameZ(next.ceiling)}.`;
     nextHTML = `<button id="ignite" class="ignite" ${missing.length || !affordable || !fuel ? 'disabled' : ''}>
       <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
       <p class="s-next">${req}</p>`;
@@ -394,9 +394,9 @@ function renderStage(force = false) {
       <div class="bar goal-bar"><div style="width:${(forged / goalZ) * 100}%"></div></div>
       <p class="s-next">${atGoalStage
         ? goalMissing.length
-          ? `Forge the rest up to iron to unlock it. Missing: ${goalMissing.slice(0, 8).map((z) => el(z).symbol).join(', ')}${goalMissing.length > 8 ? ` +${goalMissing.length - 8} more` : ''}.`
+          ? `Forge the rest up to iron (26) to unlock it. Missing: ${goalMissing.slice(0, 8).map(symZ).join(', ')}${goalMissing.length > 8 ? ` +${goalMissing.length - 8} more` : ''}.`
           : 'Ready. Calcinate now, or push further first for more prima materia.'
-        : `Forge every element up to iron. Reach silicon burning to get there.`}</p>
+        : `Forge every element up to iron (26). Reach silicon burning to get there.`}</p>
     </div>`;
   const novaHTML = atGoalStage
     ? `<div class="nova"><button id="supernova" class="nova-btn" ${nova ? '' : 'disabled'}>${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
@@ -404,7 +404,7 @@ function renderStage(force = false) {
     : '';
   const pushFurther = atGoalStage && next ? `<p class="s-label further">Or push further</p>` : '';
   stageEl.innerHTML = `${goalHTML}<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
-    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${el(cur.ceiling).name} (${cur.ceiling}).</p>${novaHTML}${pushFurther}${nextHTML}`;
+    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${nameZ(cur.ceiling)}.</p>${novaHTML}${pushFurther}${nextHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
   if ((ev.target as HTMLElement).closest('#supernova')) {
@@ -424,7 +424,7 @@ stageEl.addEventListener('click', (ev) => {
   if (!(ev.target as HTMLElement).closest('#ignite')) return;
   const burned = ignite(s);
   if (burned) {
-    toast(`${STAGES[s.stage].name} ignites, burning ${burned} ${el(STAGES[s.stage].fuel).symbol}. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    toast(`${STAGES[s.stage].name} ignites, burning ${burned} ${symZ(STAGES[s.stage].fuel)}. You can now forge up to ${nameZ(ceiling(s))}.`, 'good');
     renderBoard();
     renderStage(true);
     if (view === 'table') renderTable();
@@ -494,7 +494,7 @@ function renderUpgrades() {
     const cost = u.cost(lvl);
     return `<button class="upgrade" data-id="${u.id}" ${maxed || s.light < cost ? 'disabled' : ''}>
       <div class="u-head"><span class="u-name">${u.name}</span><span class="u-lvl">${maxed ? 'MAX' : `Lv ${lvl}`}</span></div>
-      <div class="u-desc">${u.blurb}${u.id === 'nursery' && lvl && spawnMax(lvl) > ceiling(s) ? `. ${STAGES[s.stage].name} holds them to ${el(ceiling(s)).name} for now` : ''}</div>
+      <div class="u-desc">${u.blurb}${u.id === 'nursery' && lvl && spawnMax(lvl) > ceiling(s) ? `. ${STAGES[s.stage].name} holds them to ${nameZ(ceiling(s))} for now` : ''}</div>
       ${effectHTML(u.effect, lvl, maxed)}
       <div class="u-cost">${maxed ? '' : `${fmt(cost)} light`}</div>
     </button>`;
@@ -528,7 +528,7 @@ function renderTable() {
     const has = found.has(e.z);
     const remembered = has && !thisRun.has(e.z);
     const sealed = !has && e.z > ceiling(s);
-    return `<div class="pt ${has ? `fam-${e.family} found${remembered ? ' remembered' : ''}` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col};${has ? shadeStyle(e) : ''}" title="${has ? `${e.name}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
+    return `<div class="pt ${has ? `fam-${e.family} found${remembered ? ' remembered' : ''}` : sealed ? 'unknown sealed' : 'unknown'}" style="grid-row:${e.row};grid-column:${e.col};${has ? shadeStyle(e) : ''}" title="${has ? `${nameZ(e.z)}: ${fmt(atomRate(e.z, s))} light/s, fusing costs ${fmt(fusionCost(e.z))}` : `Element ${e.z}`}">
       <span class="z">${e.z}</span><span class="sym">${has ? e.symbol : ''}</span></div>`;
   });
   cells.push(
@@ -548,7 +548,7 @@ function renderAuto() {
   const cap = Math.min(IRON_Z, ceiling(s));
   const options = [];
   for (let z = 2; z <= IRON_Z; z++)
-    options.push(`<option value="${z}" ${z === Math.min(s.apprenticeMax, IRON_Z) ? 'selected' : ''}>${el(z).name} (${z})${z > cap ? ' 🔒' : ''}</option>`);
+    options.push(`<option value="${z}" ${z === Math.min(s.apprenticeMax, IRON_Z) ? 'selected' : ''}>${nameZ(z)}${z > cap ? ' 🔒' : ''}</option>`);
   autoEl.innerHTML = `
     <div class="auto-head">
       <p>Everything here runs on its own. Pause what you want to do by hand.</p>
@@ -558,7 +558,7 @@ function renderAuto() {
       <div class="a-row"><div><b>Hydrogen condenser</b>
         <div class="u-desc">Adds an atom to the crucible every ${spawnInterval(s.upgrades.condenser).toFixed(1)}s.</div></div>
         ${toggleHTML('condenser', !s.paused)}</div>
-      ${s.upgrades.nursery > 0 ? `<div class="a-row a-setting"><span>Hydrogen only <span class="u-desc">(ignore the stellar nursery)</span></span>${toggleHTML('pureH', s.pureHydrogen)}</div>` : ''}
+      ${s.upgrades.nursery > 0 ? `<div class="a-row a-setting"><span>Hydrogen (1) only <span class="u-desc">(ignore the stellar nursery)</span></span>${toggleHTML('pureH', s.pureHydrogen)}</div>` : ''}
     </div>
     <div class="auto-card${hired ? '' : ' locked'}">
       <div class="a-row"><div><b>Apprentice</b>
@@ -579,11 +579,11 @@ function athanorCards(): string {
   const a = s.alembic;
   const d = a.upgrades.distiller;
   const elOpts = [...s.discovered].filter((z) => z <= 118).sort((x, y) => x - y)
-    .map((z) => `<option value="${z}" ${z === a.distillZ ? 'selected' : ''}>${el(z).name} (${z})</option>`).join('');
+    .map((z) => `<option value="${z}" ${z === a.distillZ ? 'selected' : ''}>${nameZ(z)}</option>`).join('');
   return `
     <div class="auto-card${d ? '' : ' locked'}">
       <div class="a-row"><div><b>Distiller</b>
-        <div class="u-desc">${d ? `Sends one ${el(a.distillZ).name} from the crucible to the Alembic's shelf every ${distillInterval(d).toFixed(1)}s.` : 'Build a distiller in the Athanor (Alembic tab) to unlock.'}</div></div>
+        <div class="u-desc">${d ? `Sends one ${nameZ(a.distillZ)} from the crucible to the Alembic's shelf every ${distillInterval(d).toFixed(1)}s.` : 'Build a distiller in the Athanor (Alembic tab) to unlock.'}</div></div>
         ${toggleHTML('distiller', d > 0 && !a.distillerPaused, !d)}</div>
       ${d ? `<label class="a-row a-setting">Distill <select id="distill-z">${elOpts}</select></label>` : ''}
     </div>
@@ -639,12 +639,12 @@ function setBondInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
 }
 function idleBondInfo() {
   const a = s.alembic;
-  if (shelfPick) return setBondInfo(`${el(shelfPick).name} picked. Tap an empty cell to set it down.`);
+  if (shelfPick) return setBondInfo(`${nameZ(shelfPick)} picked. Tap an empty cell to set it down.`);
   const sel = aSelected >= 0 ? a.board[aSelected] : undefined;
   if (sel?.length) {
     if (isSealed(sel)) return setBondInfo(`${compoundName(sel)} is sealed. Drop it on Dissolve to get its atoms back.`);
     const open = openHands(sel);
-    if (!open) return setBondInfo(`${el(sel[0]).name} has no hands and bonds with nothing.`);
+    if (!open) return setBondInfo(`${nameZ(sel[0])} has no hands and bonds with nothing.`);
     return setBondInfo(`${describeTile(sel)}: ${open} open hand${open === 1 ? '' : 's'}. Tap a partner to bond; seal it by adding atoms whose hands add up to ${open}.`);
   }
   if (!a.board.some((c) => c.length) && !Object.keys(a.shelf).length)
@@ -653,7 +653,7 @@ function idleBondInfo() {
 }
 
 function describeTile(atoms: number[]): string {
-  if (atoms.length === 1) return el(atoms[0]).name;
+  if (atoms.length === 1) return nameZ(atoms[0]);
   return isSealed(atoms) ? compoundName(atoms) : `${formula(atoms)} (${openHands(atoms)} open)`;
 }
 
@@ -678,7 +678,7 @@ function renderShelf() {
   shelfEl.innerHTML = zs.length
     ? zs.map((z) => {
         const e = el(z);
-        return `<button class="chip${shelfPick === z ? ' selected' : ''}" data-z="${z}" title="${e.name}: ${hands(z) || 'no'} hand${hands(z) === 1 ? '' : 's'}"><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span><span class="dots">${'•'.repeat(hands(z)) || '–'}</span>×${a.shelf[z]}</button>`;
+        return `<button class="chip${shelfPick === z ? ' selected' : ''}" data-z="${z}" title="${nameZ(z)}: ${hands(z) || 'no'} hand${hands(z) === 1 ? '' : 's'}"><span class="g-sym fam-${e.family}" style="${shadeStyle(e)}">${e.symbol}</span><span class="dots">${'•'.repeat(hands(z)) || '–'}</span>×${a.shelf[z]}</button>`;
       }).join('')
     : '<span class="empty">Shelf empty</span>';
 }
@@ -705,13 +705,13 @@ function renderGuide() {
       <br><button id="guide-done">Got it</button>`;
   } else if (tiles >= 2) {
     step = 3;
-    html = `Each dot on a tile is a <b>hand</b>. Hydrogen has one, oxygen two, carbon four. <b>Drag one tile onto another</b> to join hands. When no hands are left open, the atoms seal into a compound.`;
+    html = `Each dot on a tile is a <b>hand</b>. Hydrogen (1) has one, oxygen (8) two, carbon (6) four. <b>Drag one tile onto another</b> to join hands. When no hands are left open, the atoms seal into a compound.`;
   } else if (shelf + board >= 2) {
     step = 2;
-    html = `<b>Tap an atom on the shelf, then tap an empty cell</b> to set it down (or tap the atom twice). Set down two atoms. Two hydrogen will do.`;
+    html = `<b>Tap an atom on the shelf, then tap an empty cell</b> to set it down (or tap the atom twice). Set down two atoms. Two hydrogen (1) will do.`;
   } else {
     step = 1;
-    html = `The alembic bonds atoms into compounds. First stock its shelf: in the <b>Crucible</b>, drag atoms onto <b>Distill</b> (beside Release). Two hydrogen are enough to start.`;
+    html = `The alembic bonds atoms into compounds. First stock its shelf: in the <b>Crucible</b>, drag atoms onto <b>Distill</b> (beside Release). Two hydrogen (1) are enough to start.`;
   }
   guideEl.innerHTML = `<div class="g-step">The Alembic · step ${step} of 4</div>${html}`;
   guideEl.toggleAttribute('hidden', false);
@@ -735,7 +735,7 @@ function renderNotes() {
   if (!notes.length && !extra.length) return ($('#notes').innerHTML = '');
   const items = notes.map((atoms) => {
     const done = a.compounds.includes(keyOf(atoms));
-    const els = [...new Set(atoms)].map((z) => el(z).symbol);
+    const els = [...new Set(atoms)].map(symZ);
     const how = done
       ? formula(atoms)
       : `from ${els.length === 1 ? `${els[0]} alone` : `${els.slice(0, -1).join(', ')} and ${els[els.length - 1]}`}${atoms.length > vesselMax(a) ? ' · needs a wider vessel' : ''}`;
@@ -1056,7 +1056,7 @@ function frame(now: number) {
     renderBoard(apprenticed.length ? apprenticed : spawned, apprenticed.length ? 'pop' : 'spawn');
   }
   if (ignited) {
-    toast(`The bellows roar: ${STAGES[s.stage].name} ignites. You can now forge up to ${el(ceiling(s)).name}.`, 'good');
+    toast(`The bellows roar: ${STAGES[s.stage].name} ignites. You can now forge up to ${nameZ(ceiling(s))}.`, 'good');
     renderStage(true);
   }
   if (distilled.length && view === 'alembic') renderShelf();
@@ -1144,6 +1144,6 @@ if (devMode) toast('Dev mode: rituals are free and ignore cooldowns. Open with ?
 renderAll();
 if (loaded.offlineGain)
   toast(`While you were away (${fmtTime(loaded.offlineSec)}): +${fmt(loaded.offlineGain)} light${loaded.offlineEssence ? `, +${fmt(loaded.offlineEssence)} essence` : ''}`, 'good');
-else if (s.fusions === 0) toast('Hydrogen condenses on its own. Drag one hydrogen onto another.', 'info');
+else if (s.fusions === 0) toast('Hydrogen (1) condenses on its own. Drag one hydrogen onto another.', 'info');
 requestAnimationFrame(frame);
 

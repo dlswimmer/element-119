@@ -108,3 +108,13 @@ export const LORE: Record<number, string> = {
   92: 'Uranium. Heavy enough to break itself apart.',
   118: 'Oganesson. The last square. The table ends here. Doesn\'t it?',
 };
+
+/** An element's name with its atomic number, for any text that names it: "Iron (26)". */
+export function nameZ(z: number): string {
+  return `${el(z).name} (${z})`;
+}
+
+/** An element's symbol with its atomic number, for short lists: "Fe (26)". */
+export function symZ(z: number): string {
+  return `${el(z).symbol} (${z})`;
+}

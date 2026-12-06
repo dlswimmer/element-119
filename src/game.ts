@@ -1,4 +1,4 @@
-import { IRON, MAX_Z, el } from './elements';
+import { IRON, MAX_Z, nameZ } from './elements';
 import type { BoostState } from './boosts';
 import {
   newAlembic, compoundLightBonus, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
@@ -18,14 +18,14 @@ export interface Stage {
 
 /** Each stage raises the heaviest element fusion can reach, loosely following real nucleosynthesis. */
 export const STAGES: Stage[] = [
-  { name: 'Hydrogen burning', ceiling: 2, cost: 0, fuel: 1, blurb: 'A young star. Hydrogen fuses into helium and nothing more.' },
-  { name: 'Helium burning', ceiling: 7, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium fuses into lithium through nitrogen.' },
-  { name: 'Carbon burning', ceiling: 11, cost: 8000, fuel: 6, blurb: 'Carbon ignites, forging oxygen, fluorine, neon and sodium.' },
-  { name: 'Oxygen burning', ceiling: 17, cost: 2e5, fuel: 8, blurb: 'Oxygen burns into magnesium through chlorine.' },
-  { name: 'Silicon burning', ceiling: 26, cost: 3e6, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron.' },
-  { name: 'Weak s-process', ceiling: 40, cost: 3e7, fuel: 26, blurb: 'Neutrons leak into the dying core and iron slowly swells into heavier nuclei, up to zirconium.' },
-  { name: 'Main s-process', ceiling: 83, cost: 3e8, fuel: 26, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth.' },
-  { name: 'Rapid neutron capture', ceiling: 92, cost: 3e9, fuel: 26, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium and uranium.' },
+  { name: 'Hydrogen burning', ceiling: 2, cost: 0, fuel: 1, blurb: 'A young star. Hydrogen (1) fuses into helium (2) and nothing more.' },
+  { name: 'Helium burning', ceiling: 7, cost: 50, fuel: 2, blurb: 'The core contracts and heats. Helium (2) fuses into lithium (3) through nitrogen (7).' },
+  { name: 'Carbon burning', ceiling: 11, cost: 8000, fuel: 6, blurb: 'Carbon (6) ignites, forging oxygen (8), fluorine (9), neon (10) and sodium (11).' },
+  { name: 'Oxygen burning', ceiling: 17, cost: 2e5, fuel: 8, blurb: 'Oxygen (8) burns into magnesium (12) through chlorine (17).' },
+  { name: 'Silicon burning', ceiling: 26, cost: 3e6, fuel: 14, blurb: 'The last days of a massive star. Everything burns down to iron (26).' },
+  { name: 'Weak s-process', ceiling: 40, cost: 3e7, fuel: 26, blurb: 'Neutrons leak into the dying core and iron (26) slowly swells into heavier nuclei, up to zirconium (40).' },
+  { name: 'Main s-process', ceiling: 83, cost: 3e8, fuel: 26, blurb: 'Inside a swollen red giant, heavy elements build up one neutron at a time, all the way to bismuth (83).' },
+  { name: 'Rapid neutron capture', ceiling: 92, cost: 3e9, fuel: 26, blurb: 'In a collapsing core, neutrons flood in faster than nuclei can decay, forging thorium (90) and uranium (92).' },
   { name: 'Neutron star merger', ceiling: 100, cost: 3e10, fuel: 92, blurb: 'Two dead stars collide and spray the heaviest natural matter across space.' },
   { name: 'Particle accelerator', ceiling: 118, cost: 3e11, fuel: 82, blurb: 'No star makes these. People do, a few atoms at a time.' },
 ];
@@ -92,14 +92,14 @@ export const UPGRADES: UpgradeDef[] = [
     max: 6,
     cost: (l) => Math.ceil(150 * 9 ** l),
     blurb: 'Condense heavier atoms alongside hydrogen, evenly mixed',
-    effect: (l) => (l ? `H to ${el(spawnMax(l)).name}` : 'hydrogen only'),
+    effect: (l) => (l ? `H (1) to ${nameZ(spawnMax(l))}` : 'hydrogen (1) only'),
   },
   {
     id: 'apprentice',
     name: 'Apprentice',
     max: 18,
     cost: (l) => Math.ceil(300 * 2.8 ** l),
-    blurb: 'Fuses pairs up to iron on their own. Focus setting at Lv 3, unequal pairs at Lv 5',
+    blurb: 'Fuses pairs up to iron (26) on their own. Focus setting at Lv 3, unequal pairs at Lv 5',
     effect: (l) =>
       l === 0
         ? ''
