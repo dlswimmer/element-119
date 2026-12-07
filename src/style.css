@@ -337,3 +337,5 @@ html, body { overscroll-behavior: none; }
 .counters { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .essence-top { font-size: 13px; }
 .essence-top span { color: #b9a2ff; font-variant-numeric: tabular-nums; }
+
+.cell.can .tile { box-shadow: 0 0 0 2px var(--good), inset 0 -3px 0 rgb(0 0 0 / 0.25); }
