@@ -322,3 +322,7 @@ html, body { overscroll-behavior: none; }
 .u-eff { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; color: var(--quiet); margin-top: 3px; }
 .u-eff b { color: var(--ink); font-weight: 600; }
 .u-eff .arrow { color: var(--gold); }
+.omen { margin: -2px 0 12px; padding: 8px 10px; border-radius: var(--radius); background: #251f35; border: 1px dashed #b9a2ff; font-size: 13px; line-height: 1.4; }
+.omen b { color: #e6dcff; }
+.notes li.rumor { border-style: dashed; }
+.notes li.rumor .n-how { font-style: italic; }
