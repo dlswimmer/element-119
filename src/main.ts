@@ -146,7 +146,17 @@ function renderBoard(flash: number[] = [], kind = 'pop') {
     .map((z, i) => `<div class="cell${i === selected ? ' selected' : ''}" data-i="${i}">${z ? tileHTML(z) : ''}</div>`)
     .join('');
   for (const i of flash) boardEl.children[i]?.firstElementChild?.classList.add(kind);
+  if (selected >= 0) markPartners(selected);
   if (!drag) idleInfo();
+}
+
+/** Outline every atom the given one could fuse with right now. */
+function markPartners(from: number) {
+  const a = s.board[from];
+  s.board.forEach((b, i) => {
+    if (i === from || !b) return;
+    if (canFuse(a, b, s)?.ok) boardEl.children[i]?.classList.add('can');
+  });
 }
 
 function onFuse(from: number, to: number) {
@@ -230,8 +240,23 @@ function setInfo(text: string, kind: '' | 'ok' | 'bad' = '') {
 }
 function idleInfo() {
   if (selected >= 0 && s.board[selected])
-    setInfo(`${nameZ(s.board[selected])} selected. Tap a partner to fuse, or an empty cell to move.`);
-  else setInfo('Drag an atom onto another to fuse.');
+    setInfo(`${nameZ(s.board[selected])} selected. Tap an outlined partner to fuse, or an empty cell to move.`);
+  else setInfo(goalLine());
+}
+
+/** What to aim for right now, shown above the board when nothing is selected. */
+function goalLine(): string {
+  const next = STAGES[s.stage + 1];
+  const missing = missingForNextStage(s);
+  if (canSupernova(s) && (!next || missing.length || s.light < igniteCost(s)))
+    return `Ready to ${PRESTIGE.name.toLowerCase().replace(/ion$/, 'e')}, or push further for more ${PRESTIGE.currency}.`;
+  if (!next) return 'Drag an atom onto another to fuse.';
+  if (missing.length)
+    return `Goal: forge ${missing.slice(0, 4).map(symZ).join(', ')}${missing.length > 4 ? ` +${missing.length - 4} more` : ''} to open ${next.name}.`;
+  const cost = igniteCost(s);
+  if (s.light < cost) return `Goal: ${fmt(cost)} light to ignite ${next.name}${etaFor(cost)}.`;
+  if (!fuelCount(s)) return `Goal: get ${nameZ(fuelZ(s))} on the board as fuel, then ignite ${next.name}.`;
+  return `Ready: ignite ${next.name}.`;
 }
 
 function etaFor(need: number): string {
@@ -290,6 +315,7 @@ window.addEventListener('pointermove', (ev) => {
     drag.moved = true;
     document.body.append(drag.ghost);
     (boardEl.children[drag.from] as HTMLElement).classList.add('lifted');
+    markPartners(drag.from);
   }
   if (!drag.moved) return;
   const w = drag.ghost.offsetWidth;
@@ -788,6 +814,12 @@ function renderNotes() {
     <ul>${items.join('')}</ul>`;
 }
 
+function markBondPartners(from: number) {
+  s.alembic.board.forEach((c, i) => {
+    if (i !== from && c.length && canBond(s.alembic, from, i)?.ok) alembicEl.children[i]?.classList.add('can');
+  });
+}
+
 function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
   const a = s.alembic;
   alembicEl.style.setProperty('--n', String(a.size));
@@ -795,6 +827,7 @@ function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
     .map((c, i) => `<div class="cell${i === aSelected ? ' selected' : ''}" data-i="${i}">${c.length ? alembicTileHTML(c) : ''}</div>`)
     .join('');
   for (const i of flash) alembicEl.children[i]?.firstElementChild?.classList.add(kind);
+  if (aSelected >= 0) markBondPartners(aSelected);
   $('#vessel-note').textContent = `Compounds hold up to ${vesselMax(a)} atoms.`;
   const perks = activePerks(a);
   $('#perks').innerHTML = perks.length
@@ -962,6 +995,7 @@ window.addEventListener('pointermove', (ev) => {
     aDrag.moved = true;
     document.body.append(aDrag.ghost);
     (alembicEl.children[aDrag.from] as HTMLElement).classList.add('lifted');
+    markBondPartners(aDrag.from);
   }
   if (!aDrag.moved) return;
   const w = aDrag.ghost.offsetWidth;
@@ -1144,7 +1178,7 @@ function frame(now: number) {
     }
     // keep the fusion banner current while an atom is held over a partner
     if (drag?.moved && drag.over >= 0) setPreview(drag.over);
-    else if (!drag && selected >= 0) idleInfo();
+    else if (!drag) idleInfo();
   }
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
