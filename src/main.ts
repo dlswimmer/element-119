@@ -37,6 +37,7 @@ import {
   type State,
   alembicUnlocked,
   currentOmen,
+  orderText,
   condenserInterval,
   igniteCost,
   primaFor,
@@ -47,6 +48,9 @@ import {
 import {
   ALEMBIC_UPGRADES,
   NAMED,
+  PERKS,
+  activePerks,
+  upgradeVisible,
   baseEssence,
   bond,
   buyAlembic,
@@ -376,7 +380,7 @@ function renderStage(force = false) {
   const affordable = next ? s.light >= igniteCost(s) : false;
   const fuel = fuelCount(s);
   const nova = canSupernova(s);
-  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${stardustFor(s)}`;
+  const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${stardustFor(s)}|${s.order ? `${s.order.kind}${s.order.z}:${Math.floor(s.order.progress)}` : ''}`;
   if (!force && key === stageKey) return;
   stageKey = key;
   renderUpgrades(); // nursery notes depend on the stage
@@ -414,10 +418,16 @@ function renderStage(force = false) {
         <p class="s-next">${PRESTIGE.blurb} Each element forged this star adds ${PRESTIGE.currency}: 1 up to iron (26), 3 from cobalt (27) to zirconium (40), 6 beyond. Each is worth +2% light forever.${nextPrimaHint()}</p></div>`
     : '';
   const pushFurther = atGoalStage && next ? `<p class="s-label further">Or push further</p>` : '';
+  const ord = s.order;
+  const orderHTML = ord
+    ? `<div class="order"><div class="goal-head"><span><span class="s-label">Order</span> ${orderText(ord)}</span><span>${ord.kind === 'hold' ? `${Math.floor(ord.progress)}/${ord.need}s` : `${ord.progress}/${ord.need}`}</span></div>
+        <div class="bar goal-bar"><div style="width:${(ord.progress / ord.need) * 100}%"></div></div>
+        <p class="s-next">Optional. Pays ${fmt(ord.reward)} light toward the next ignition.</p></div>`
+    : '';
   const o = currentOmen(s);
   const omenHTML = o ? `<div class="omen"><span class="s-label">Omen</span> <b>${o.name}.</b> ${o.text}</div>` : '';
   stageEl.innerHTML = `${omenHTML}${goalHTML}<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
-    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${nameZ(cur.ceiling)}.</p>${novaHTML}${pushFurther}${nextHTML}`;
+    <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${nameZ(cur.ceiling)}.</p>${novaHTML}${pushFurther}${nextHTML}${orderHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
   if ((ev.target as HTMLElement).closest('#supernova')) {
@@ -680,7 +690,8 @@ function alembicTileHTML(atoms: number[]): string {
   }
   if (isSealed(atoms)) {
     const named = NAMED[keyOf(atoms)];
-    return `<div class="tile sealed" title="${compoundName(atoms)}"><span class="sym">${formula(atoms)}</span>${named ? `<span class="cname">${named.name}</span>` : ''}</div>`;
+    const perk = PERKS[keyOf(atoms)];
+    return `<div class="tile sealed${perk ? ' perk' : ''}" title="${compoundName(atoms)}${perk ? `: ${perk.text}` : ''}"><span class="sym">${formula(atoms)}</span>${named ? `<span class="cname">${named.name}</span>` : ''}</div>`;
   }
   // fragment: colored by its heaviest atom
   const e = el(Math.max(...atoms));
@@ -760,7 +771,7 @@ function renderNotes() {
     const name = NAMED[key].name;
     const wide = atoms.length > vesselMax(a) ? ' · needs a wider vessel' : '';
     if (a.compounds.includes(key)) {
-      done.push(`<li class="done"><span class="n-name">${name}</span> <span class="n-how">${formula(atoms)}</span></li>`);
+      done.push(`<li class="done"><span class="n-name">${name}</span> <span class="n-how">${formula(atoms)}${PERKS[key] ? ` · ${PERKS[key].text}` : ''}</span></li>`);
     } else if (a.clues.includes(key)) {
       clues.push(`<li class="clue"><span class="n-name">${name}</span> <span class="n-how">from ${listOf([...new Set(atoms)].map(symZ))}${wide}</span></li>`);
     } else if (forged.has(Math.max(...atoms)) && rumors < MAX_RUMORS) {
@@ -785,13 +796,17 @@ function renderAlembicBoard(flash: number[] = [], kind = 'pop') {
     .join('');
   for (const i of flash) alembicEl.children[i]?.firstElementChild?.classList.add(kind);
   $('#vessel-note').textContent = `Compounds hold up to ${vesselMax(a)} atoms.`;
+  const perks = activePerks(a);
+  $('#perks').innerHTML = perks.length
+    ? `<span class="s-label">Perks</span> ${perks.map(({ key, perk }) => `<span class="perk-chip" title="${NAMED[key]?.name ?? ''}">${perk.text}</span>`).join('')}`
+    : a.compounds.some((k) => PERKS[k]) ? '<span class="s-label">Perks</span> <span class="hint">Seal a named compound to gain its perk while it stays here.</span>' : '';
   renderGuide();
   if (!aDrag) idleBondInfo();
 }
 
 function renderAlembicUpgrades() {
   const a = s.alembic;
-  $('#alembic-upgrades').innerHTML = ALEMBIC_UPGRADES.map((u) => {
+  $('#alembic-upgrades').innerHTML = ALEMBIC_UPGRADES.filter((u) => upgradeVisible(a, u.id)).map((u) => {
     const lvl = a.upgrades[u.id];
     const maxed = lvl >= u.max;
     const cost = u.cost(lvl);
@@ -814,7 +829,13 @@ function refreshAlembicAffordability() {
 $('#alembic-upgrades').addEventListener('click', (ev) => {
   const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.upgrade');
   if (!b) return;
-  if (buyAlembic(s.alembic, b.dataset.aid as never)) {
+  const bought = b.dataset.aid;
+  const hadCraft = s.alembic.upgrades.craft;
+  if (buyAlembic(s.alembic, bought as never)) {
+    if (bought === 'pelican')
+      toast('The Pelican is full and sealed. Its contents wait for the Art of Dissolution, the next operation, which is not yet written.', 'arcane');
+    if (bought === 'craft' && hadCraft + 1 === ALEMBIC_UPGRADES.find((u) => u.id === 'craft')!.max)
+      setTimeout(() => toast('Your craft is complete. Something new waits in the Athanor.', 'arcane'), 400);
     save(s);
     renderAlembic();
     renderPause();
@@ -861,6 +882,8 @@ function onBond(from: number, to: number) {
     if (res.firstEver) {
       toast(`New compound: ${compoundName(res.atoms)}${named ? ` (${formula(res.atoms)})` : ''}. +${fmt(discoveryEssence(res.atoms))} essence`, 'good');
       if (named?.lore) setTimeout(() => toast(named.lore!, 'arcane'), 700);
+      const perk = PERKS[keyOf(res.atoms)];
+      if (perk) setTimeout(() => toast(`While ${compoundName(res.atoms)} stays in the alembic: ${perk.text}.`, 'good'), 1400);
     } else toast(`${compoundName(res.atoms)} sealed.`, 'info');
   }
   renderShelf();
@@ -1019,7 +1042,7 @@ function compoundEntries(): string {
     .map((atoms) => {
       const named = NAMED[keyOf(atoms)];
       return `<li><span class="g-compound">${formula(atoms)}</span><div><b>${compoundName(atoms)}</b>
-        <div class="g-stats">${fmt(baseEssence(atoms) * alembicMultiplier(s))} essence/s each</div>${named?.lore ? `<p>${named.lore}</p>` : ''}</div></li>`;
+        <div class="g-stats">${fmt(baseEssence(atoms) * alembicMultiplier(s))} essence/s each${PERKS[keyOf(atoms)] ? ` · perk: ${PERKS[keyOf(atoms)].text}` : ''}</div>${named?.lore ? `<p>${named.lore}</p>` : ''}</div></li>`;
     });
   return `<h3>Compounds recorded</h3><ul class="g-list">${items.join('')}</ul>`;
 }
@@ -1085,7 +1108,8 @@ function frame(now: number) {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
   const before = s.discovered.length;
-  const { spawned, apprenticed, distilled, ignited } = tick(s, dt);
+  const { spawned, apprenticed, distilled, ignited, orderDone } = tick(s, dt);
+  if (orderDone) toast(`Order fulfilled: ${orderText(orderDone)}. +${fmt(orderDone.reward)} light`, 'good');
   if (!drag && (spawned.length || apprenticed.length || distilled.length || ignited)) {
     if (s.discovered.length !== before) renderTableCount();
     renderBoard(apprenticed.length ? apprenticed : spawned, apprenticed.length ? 'pop' : 'spawn');
@@ -1109,6 +1133,7 @@ function frame(now: number) {
     renderStage();
     if (alembicUnlocked(s)) {
       essenceEl.textContent = fmt(s.alembic.essence);
+      $('#essence-h').textContent = fmt(s.alembic.essence);
       essenceRateEl.textContent = `+${fmt(alembicRate(s))}/s`;
       if (view === 'alembic') refreshAlembicAffordability();
     }
@@ -1144,6 +1169,7 @@ window.addEventListener('pagehide', () => save(s));
 function renderAll() {
   const unlocked = alembicUnlocked(s);
   $('#tab-alembic').toggleAttribute('hidden', !unlocked);
+  $('#essence-top').toggleAttribute('hidden', !unlocked);
   $('#tab-alembic').classList.toggle('new', unlocked && !s.alembic.visited);
   distillEl.toggleAttribute('hidden', !unlocked);
   if (!unlocked && view === 'alembic') ($('.tab[data-view="lab"]') as HTMLButtonElement).click();
