@@ -1,5 +1,6 @@
 import { IRON, MAX_Z, nameZ } from './elements';
 import type { BoostState } from './boosts';
+import { drawOmen, omen as omenDef, type Omen, type OmenId } from './omens';
 import {
   newAlembic, compoundLightBonus, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
 } from './chemistry';
@@ -57,6 +58,7 @@ export interface State {
   boosts: BoostState;
   alembic: AlembicState; // layer 1, revealed by the first Calcination and kept through it
   nurseryV2?: boolean; // nursery levels now add one element each; older saves are halved on load
+  omen: OmenId | null; // this star's omen (none before the first Calcination)
 }
 
 export interface UpgradeDef {
@@ -115,6 +117,10 @@ export const UPGRADES: UpgradeDef[] = [
   },
 ];
 
+/** Seconds between condensed atoms right now, after this star's omen. */
+export function condenserInterval(s: State): number {
+  return spawnInterval(s.upgrades.condenser) * (currentOmen(s)?.spawnInterval ?? 1);
+}
 export function spawnInterval(lvl: number): number {
   return Math.max(0.5, 4 * 0.9 ** lvl);
 }
@@ -152,6 +158,7 @@ export function newState(): State {
     boosts: { readyAt: {}, activeUntil: {} },
     alembic: newAlembic(),
     nurseryV2: true,
+    omen: null,
   };
 }
 
@@ -165,9 +172,14 @@ export function stardustBonus(s: State): number {
   return 1 + 0.02 * s.stardust;
 }
 
+/** This star's omen, if any. */
+export function currentOmen(s: State): Omen | undefined {
+  return omenDef(s.omen);
+}
+
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * compoundLightBonus(s.alembic) * flareMultiplier(s);
+  return (currentOmen(s)?.light?.(z) ?? 1) * 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * compoundLightBonus(s.alembic) * flareMultiplier(s);
 }
 
 /** Solar flare boost doubles all light while active. */
@@ -218,20 +230,26 @@ export function fuelCount(s: State): number {
   return s.board.filter((z) => z === f).length;
 }
 
+/** Light to ignite the next stage, after this star's omen. */
+export function igniteCost(s: State): number {
+  const next = STAGES[s.stage + 1];
+  return next ? Math.ceil(next.cost * (currentOmen(s)?.igniteCost ?? 1)) : Infinity;
+}
+
 /** Ignite the next stage: needs light and at least one fuel atom, and burns every fuel atom on the board. */
 export function ignite(s: State): number {
   const next = STAGES[s.stage + 1];
   const fuel = fuelCount(s);
-  if (!next || missingForNextStage(s).length || s.light < next.cost || fuel < 1) return 0;
+  if (!next || missingForNextStage(s).length || s.light < igniteCost(s) || fuel < 1) return 0;
   const f = fuelZ(s);
   s.board = s.board.map((z) => (z === f ? 0 : z));
-  s.light -= next.cost;
+  s.light -= igniteCost(s);
   s.stage++;
   return fuel;
 }
 
-export function discoveryBonus(z: number): number {
-  return 3 * z;
+export function discoveryBonus(z: number, s: State): number {
+  return 3 * z * (currentOmen(s)?.discovery ?? 1);
 }
 
 export type FuseResult =
@@ -245,7 +263,8 @@ export function canFuse(a: number, b: number, s: State): FuseResult | null {
   if (z > MAX_Z) return { ok: false, reason: 'beyond', z };
   if (!balanced(a, b)) return { ok: false, reason: 'balance', z };
   if (z > ceiling(s)) return { ok: false, reason: 'stage', z };
-  const cost = fusionCost(z);
+  const o = currentOmen(s);
+  const cost = o?.firstFusionFree && !s.runFound.includes(z) ? 0 : Math.ceil(fusionCost(z) * (o?.fusionCost ?? 1));
   if (s.light < cost) return { ok: false, reason: 'cost', z, need: cost };
   return { ok: true, z, cost, discovered: !s.runFound.includes(z), firstEver: !s.discovered.includes(z) };
 }
@@ -263,7 +282,7 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
   s.light -= res.cost;
   if (res.discovered) {
     s.runFound.push(res.z);
-    addLight(s, discoveryBonus(res.z));
+    addLight(s, discoveryBonus(res.z, s));
   }
   if (res.firstEver) s.discovered.push(res.z);
   return res;
@@ -271,7 +290,7 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
 
 /** Light returned by releasing (discarding) an atom: about 20 seconds of its output. */
 export function releaseValue(z: number, s: State): number {
-  return atomRate(z, s) * 20;
+  return atomRate(z, s) * 20 * (currentOmen(s)?.release ?? 1);
 }
 
 export function release(s: State, i: number): number {
@@ -291,7 +310,10 @@ export function addLight(s: State, n: number) {
 export function spawnZ(s: State): number {
   if (s.pureHydrogen) return 1;
   // the current stage also limits what can condense; spread evenly over what's allowed
-  return 1 + Math.floor(Math.random() * Math.min(ceiling(s), spawnMax(s.upgrades.nursery)));
+  const z = 1 + Math.floor(Math.random() * Math.min(ceiling(s), spawnMax(s.upgrades.nursery)));
+  // an omen may nudge half of all atoms one step heavier (never all, so hydrogen still comes)
+  const shift = Math.random() < 0.5 ? (currentOmen(s)?.spawnShift ?? 0) : 0;
+  return Math.min(ceiling(s), z + shift);
 }
 
 /** Put one new atom on a random empty cell. Returns the cell index, or -1 if full. */
@@ -380,8 +402,14 @@ export function canSupernova(s: State): boolean {
 }
 
 /** Stardust earned now: one per element forged this run, so pushing past iron pays more. */
+/** Prima materia an element is worth at Calcination: heavier elements are worth more. */
+export function primaFor(z: number): number {
+  return z <= IRON ? 1 : z <= 40 ? 3 : 6;
+}
+
+/** Prima materia earned now: summed over every element forged this run, so pushing past iron pays more. */
 export function stardustFor(s: State): number {
-  return s.runFound.filter((z) => z <= MAX_Z).length;
+  return s.runFound.filter((z) => z <= MAX_Z).reduce((a, z) => a + primaFor(z), 0);
 }
 
 /** Explode the star: reset the run, keep the Grimoire, stardust and settings. Returns stardust gained. */
@@ -401,6 +429,7 @@ export function supernova(s: State): number {
     apprenticeFocus: s.apprenticeFocus,
     pureHydrogen: s.pureHydrogen,
     alembic: s.alembic,
+    omen: drawOmen(s.omen),
   });
   const kept = keptLevels(s.alembic.upgrades.craft);
   s.upgrades.condenser = Math.min(kept, prev.condenser);
@@ -465,7 +494,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
   addEssence(a, alembicRate(s) * dt);
 
   if (!s.paused) s.spawnClock += dt;
-  const interval = spawnInterval(s.upgrades.condenser);
+  const interval = condenserInterval(s);
   while (s.spawnClock >= interval) {
     s.spawnClock -= interval;
     const i = spawn(s);
@@ -476,7 +505,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
     spawned.push(i);
   }
 
-  if (s.upgrades.apprentice > 0 && !s.apprenticePaused) {
+  if (s.upgrades.apprentice > 0 && !s.apprenticePaused && !currentOmen(s)?.apprenticeRests) {
     s.apprenticeClock += dt;
     const ai = apprenticeInterval(s.upgrades.apprentice);
     while (s.apprenticeClock >= ai) {
@@ -534,7 +563,7 @@ export function load(): { state: State; offlineGain: number; offlineSec: number;
     /* corrupt save: start fresh */
   }
   const offlineSec = Math.min(OFFLINE_CAP_SEC, Math.max(0, (Date.now() - state.lastSeen) / 1000));
-  const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE : 0;
+  const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE * (currentOmen(state)?.offline ?? 1) : 0;
   if (offlineGain) addLight(state, offlineGain);
   const offlineEssence = offlineSec > 30 ? alembicRate(state) * offlineSec * OFFLINE_RATE : 0;
   if (offlineEssence) addEssence(state.alembic, offlineEssence);

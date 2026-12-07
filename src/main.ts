@@ -22,7 +22,6 @@ import {
   load,
   newState,
   save,
-  spawnInterval,
   spawnMax,
   tick,
   totalRate,
@@ -37,6 +36,10 @@ import {
   SAVE_KEY,
   type State,
   alembicUnlocked,
+  currentOmen,
+  condenserInterval,
+  igniteCost,
+  primaFor,
   alembicRate,
   alembicMultiplier,
   distill,
@@ -160,10 +163,10 @@ function onFuse(from: number, to: number) {
   }
   const e = el(res.z);
   if (res.firstEver) {
-    toast(`New element: ${e.name} (${e.symbol}, ${e.z}). +${fmt(discoveryBonus(res.z))} light`, 'good');
+    toast(`New element: ${e.name} (${e.symbol}, ${e.z}). +${fmt(discoveryBonus(res.z, s))} light`, 'good');
     if (LORE[res.z]) setTimeout(() => toast(LORE[res.z], 'arcane'), 700);
   } else if (res.discovered) {
-    toast(`${nameZ(e.z)} forged again this run. +${fmt(discoveryBonus(res.z))} light`, 'good');
+    toast(`${nameZ(e.z)} forged again this run. +${fmt(discoveryBonus(res.z, s))} light`, 'good');
   }
   renderBoard([to], res.discovered ? 'discover' : 'pop');
   renderTableCount();
@@ -356,13 +359,21 @@ boardEl.addEventListener('click', (ev) => {
 
 
 // ---------- stellar stage ----------
+/** "Next: Co (27) would add +3" once iron is done, to tempt a push past it. */
+function nextPrimaHint(): string {
+  let z = IRON_Z + 1;
+  while (z <= MAX_Z && s.runFound.includes(z)) z++;
+  if (z > MAX_Z) return '';
+  const where = z > ceiling(s) ? ` once ${STAGES.find((st) => st.ceiling >= z)?.name ?? 'a later stage'} is lit` : '';
+  return ` <b>Next: ${symZ(z)} would add +${primaFor(z)}${where}.</b>`;
+}
 const stageEl = $('#stage');
 let stageKey = '';
 function renderStage(force = false) {
   const cur = STAGES[s.stage];
   const next = STAGES[s.stage + 1];
   const missing = missingForNextStage(s);
-  const affordable = next ? s.light >= next.cost : false;
+  const affordable = next ? s.light >= igniteCost(s) : false;
   const fuel = fuelCount(s);
   const nova = canSupernova(s);
   const key = `${s.stage}|${missing.length}|${affordable}|${fuel}|${nova}|${stardustFor(s)}`;
@@ -380,7 +391,7 @@ function renderStage(force = false) {
         ? `Burns all ${fuel} ${nameZ(fuelZ(s))} on the board as fuel. Forges up to ${nameZ(next.ceiling)}.`
         : `Needs ${nameZ(fuelZ(s))} on the board to burn as fuel. Forges up to ${nameZ(next.ceiling)}.`;
     nextHTML = `<button id="ignite" class="ignite" ${missing.length || !affordable || !fuel ? 'disabled' : ''}>
-      <span>Ignite ${next.name}</span><span class="u-cost">${fmt(next.cost)} light</span></button>
+      <span>Ignite ${next.name}</span><span class="u-cost">${fmt(igniteCost(s))} light</span></button>
       <p class="s-next">${req}</p>`;
   }
   // The run's goal (Calcination at iron) is always visible, with progress.
@@ -400,10 +411,12 @@ function renderStage(force = false) {
     </div>`;
   const novaHTML = atGoalStage
     ? `<div class="nova"><button id="supernova" class="nova-btn" ${nova ? '' : 'disabled'}>${PRESTIGE.button} <span>+${stardustFor(s)} ${PRESTIGE.currency}</span></button>
-        <p class="s-next">${PRESTIGE.blurb} One ${PRESTIGE.currency} per element forged this run, each worth +2% light forever.</p></div>`
+        <p class="s-next">${PRESTIGE.blurb} Each element forged this star adds ${PRESTIGE.currency}: 1 up to iron (26), 3 from cobalt (27) to zirconium (40), 6 beyond. Each is worth +2% light forever.${nextPrimaHint()}</p></div>`
     : '';
   const pushFurther = atGoalStage && next ? `<p class="s-label further">Or push further</p>` : '';
-  stageEl.innerHTML = `${goalHTML}<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
+  const o = currentOmen(s);
+  const omenHTML = o ? `<div class="omen"><span class="s-label">Omen</span> <b>${o.name}.</b> ${o.text}</div>` : '';
+  stageEl.innerHTML = `${omenHTML}${goalHTML}<div class="s-label">Stage ${s.stage + 1} of ${STAGES.length}${s.supernovae ? ` · Work ${s.supernovae + 1}` : ''}</div>
     <h2>${cur.name}</h2><p class="s-blurb">${cur.blurb} Fusion reaches ${nameZ(cur.ceiling)}.</p>${novaHTML}${pushFurther}${nextHTML}`;
 }
 stageEl.addEventListener('click', (ev) => {
@@ -416,6 +429,8 @@ stageEl.addEventListener('click', (ev) => {
       save(s);
       renderAll();
       toast(PRESTIGE.done(gain), 'arcane');
+      const o = currentOmen(s);
+      if (o) setTimeout(() => toast(`A new star, a new omen: ${o.name}. ${o.text}`, 'arcane'), first ? 2600 : 1200);
       if (first)
         setTimeout(() => toast('Something glints in the ash: an alembic. Drag atoms onto Distill to send them to it, then open the Alembic tab.', 'arcane'), 1200);
     }
@@ -556,7 +571,7 @@ function renderAuto() {
     </div>
     <div class="auto-card">
       <div class="a-row"><div><b>Hydrogen condenser</b>
-        <div class="u-desc">Adds an atom to the crucible every ${spawnInterval(s.upgrades.condenser).toFixed(1)}s.</div></div>
+        <div class="u-desc">Adds an atom to the crucible every ${condenserInterval(s).toFixed(1)}s.</div></div>
         ${toggleHTML('condenser', !s.paused)}</div>
       ${s.upgrades.nursery > 0 ? `<div class="a-row a-setting"><span>Hydrogen (1) only <span class="u-desc">(ignore the stellar nursery)</span></span>${toggleHTML('pureH', s.pureHydrogen)}</div>` : ''}
     </div>
@@ -723,27 +738,42 @@ guideEl.addEventListener('click', (ev) => {
   renderGuide();
 });
 
-/** Recipe notes: named compounds whose elements you have all forged, as hints (ingredients, not amounts). */
+/**
+ * Recipe notes fill in as you learn: a rumor (the name and its heaviest ingredient) once you've
+ * forged that element, a clue (every ingredient, no amounts) once you've had them all in one
+ * fragment, and the full formula once sealed. Only a few rumors show at a time, lightest first.
+ */
+const MAX_RUMORS = 3;
 function renderNotes() {
   const a = s.alembic;
-  const known = new Set(s.discovered);
-  const notes = Object.keys(NAMED)
+  const forged = new Set(s.discovered);
+  const recipes = Object.keys(NAMED)
     .map((k) => k.split(',').map(Number))
-    .filter((atoms) => atoms.every((z) => known.has(z)))
-    .sort((x, y) => x.length - y.length || baseEssence(x) - baseEssence(y));
-  const extra = a.compounds.filter((k) => !NAMED[k]).map((k) => k.split(',').map(Number));
-  if (!notes.length && !extra.length) return ($('#notes').innerHTML = '');
-  const items = notes.map((atoms) => {
-    const done = a.compounds.includes(keyOf(atoms));
-    const els = [...new Set(atoms)].map(symZ);
-    const how = done
-      ? formula(atoms)
-      : `from ${els.length === 1 ? `${els[0]} alone` : `${els.slice(0, -1).join(', ')} and ${els[els.length - 1]}`}${atoms.length > vesselMax(a) ? ' · needs a wider vessel' : ''}`;
-    return `<li class="${done ? 'done' : ''}"><span class="n-name">${NAMED[keyOf(atoms)].name}</span> <span class="n-how">${how}</span></li>`;
-  });
-  for (const atoms of extra) items.push(`<li class="done"><span class="n-name">${formula(atoms)}</span> <span class="n-how">your own find</span></li>`);
+    .sort((x, y) => Math.max(...x) - Math.max(...y) || x.length - y.length || baseEssence(x) - baseEssence(y));
+  const listOf = (zs: string[]) => (zs.length === 1 ? `${zs[0]} alone` : `${zs.slice(0, -1).join(', ')} and ${zs[zs.length - 1]}`);
+  let rumors = 0;
+  const clues: string[] = [];
+  const hints: string[] = [];
+  const done: string[] = [];
+  for (const atoms of recipes) {
+    const key = keyOf(atoms);
+    const name = NAMED[key].name;
+    const wide = atoms.length > vesselMax(a) ? ' · needs a wider vessel' : '';
+    if (a.compounds.includes(key)) {
+      done.push(`<li class="done"><span class="n-name">${name}</span> <span class="n-how">${formula(atoms)}</span></li>`);
+    } else if (a.clues.includes(key)) {
+      clues.push(`<li class="clue"><span class="n-name">${name}</span> <span class="n-how">from ${listOf([...new Set(atoms)].map(symZ))}${wide}</span></li>`);
+    } else if (forged.has(Math.max(...atoms)) && rumors < MAX_RUMORS) {
+      rumors++;
+      hints.push(`<li class="rumor"><span class="n-name">${name}</span> <span class="n-how">something of ${nameZ(Math.max(...atoms))}…${wide}</span></li>`);
+    }
+  }
+  for (const k of a.compounds.filter((k) => !NAMED[k]))
+    done.push(`<li class="done"><span class="n-name">${formula(k.split(',').map(Number))}</span> <span class="n-how">your own find</span></li>`);
+  const items = [...clues, ...hints, ...done];
+  if (!items.length) return ($('#notes').innerHTML = '');
   $('#notes').innerHTML = `<h3>Notes in the margin</h3>
-    <p>Recipes rumored from elements you've forged. They name the ingredients, not how many of each: count the hands.</p>
+    <p>Half-remembered recipes. A rumor names one ingredient. Bond a fragment of just the right elements and the note names them all, but never how many: count the hands.</p>
     <ul>${items.join('')}</ul>`;
 }
 
@@ -835,7 +865,12 @@ function onBond(from: number, to: number) {
   }
   renderShelf();
   renderAlembicBoard([to], res.firstEver ? 'discover' : 'pop');
-  if (res.firstEver) renderNotes();
+  if (res.clues?.length) {
+    const k = res.clues[0];
+    if (!res.firstEver || k !== keyOf(res.atoms))
+      setTimeout(() => toast(`The ink is fresh: a note on ${NAMED[k].name} now names every ingredient.`, 'arcane'), res.sealed ? 900 : 0);
+  }
+  if (res.firstEver || res.clues?.length) renderNotes();
   save(s);
 }
 
@@ -1062,7 +1097,7 @@ function frame(now: number) {
   if (distilled.length && view === 'alembic') renderShelf();
   lightEl.textContent = fmt(s.light);
   rateEl.textContent = `+${fmt(totalRate(s))}/s`;
-  const interval = spawnInterval(s.upgrades.condenser);
+  const interval = condenserInterval(s);
   const full = s.board.every((z) => z);
   barEl.style.width = full ? '100%' : `${Math.min(100, (s.spawnClock / interval) * 100)}%`;
   barEl.parentElement!.classList.toggle('full', full);

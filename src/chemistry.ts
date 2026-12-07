@@ -25,6 +25,7 @@ export interface AlembicState {
   bellowsPaused: boolean;
   guideDone: boolean; // first-compound walkthrough dismissed
   visited: boolean; // Alembic tab opened at least once
+  clues: string[]; // recipes whose every ingredient you've had in one fragment (their notes name the ingredients)
 }
 
 export function newAlembic(): AlembicState {
@@ -42,6 +43,7 @@ export function newAlembic(): AlembicState {
     bellowsPaused: false,
     guideDone: false,
     visited: false,
+    clues: [],
   };
 }
 
@@ -113,6 +115,11 @@ export const NAMED: Record<string, Named> = {
   '8,8,8,26,26': { name: 'Crocus of Mars', lore: 'Iron’s red rust, the saffron of the planet of war.' },
   '1,7,8,8,8': { name: 'Aqua fortis', lore: '"Strong water." It parts silver from gold.' },
   '1,1,8,8,8,8,16': { name: 'Oil of vitriol', lore: 'The great acid of the Art.' },
+  // past iron: worth pushing a star further for
+  '8,27': { name: 'Zaffre', lore: 'Roasted cobalt. It stains glass the blue of deep water.' },
+  '8,29': { name: 'Aes ustum', lore: 'Burnt copper. Thrown on a fire, it turns the flame green.' },
+  '8,30': { name: 'Philosopher\u2019s wool', lore: 'Zinc burns to soft white flakes that drift like wool.' },
+  '17,17,17,26': { name: 'Oil of Mars', lore: 'Iron dissolved in spirit of salt. It drinks the air and weeps.' },
 };
 
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
@@ -171,7 +178,7 @@ export function vesselMax(a: AlembicState): number {
 }
 
 export type BondResult =
-  | { ok: true; atoms: number[]; sealed: boolean; firstEver: boolean }
+  | { ok: true; atoms: number[]; sealed: boolean; firstEver: boolean; clues?: string[] }
   | { ok: false; reason: 'sealed' | 'inert' | 'full'; atoms: number[] };
 
 export function canBond(a: AlembicState, from: number, to: number): BondResult | null {
@@ -186,6 +193,19 @@ export function canBond(a: AlembicState, from: number, to: number): BondResult |
   return { ok: true, atoms, sealed, firstEver: sealed && !a.compounds.includes(keyOf(atoms)) };
 }
 
+/** Distinct elements in a group of atoms, as a key: "1,8" for anything made of H and O. */
+export function elementSet(atoms: number[]): string {
+  return [...new Set(atoms)].sort((x, y) => x - y).join(',');
+}
+
+/** A fragment made of exactly a recipe's elements earns that recipe's clue. Returns new clues. */
+export function learnClues(a: AlembicState, atoms: number[]): string[] {
+  const set = elementSet(atoms);
+  const fresh = Object.keys(NAMED).filter((k) => !a.clues.includes(k) && elementSet(k.split(',').map(Number)) === set);
+  a.clues.push(...fresh);
+  return fresh;
+}
+
 export function addEssence(a: AlembicState, n: number) {
   a.essence += n;
   if (n > 0) a.totalEssence += n;
@@ -196,6 +216,7 @@ export function bond(a: AlembicState, from: number, to: number): BondResult | nu
   if (!res?.ok) return res;
   a.board[from] = [];
   a.board[to] = res.atoms;
+  res.clues = learnClues(a, res.atoms);
   if (res.firstEver) {
     a.compounds.push(keyOf(res.atoms));
     addEssence(a, discoveryEssence(res.atoms));

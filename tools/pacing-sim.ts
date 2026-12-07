@@ -132,7 +132,10 @@ const STARS = Number(process.argv[7] ?? 3);
 let stars = 0;
 let lastNovaPlayed = 0;
 const record = () => {
-  if (canSupernova(s)) {
+  // PUSH=<z>: hold off Calcinating until every element up to z is forged (or 45 min into the star)
+  const push = Number(process.env.PUSH ?? 0);
+  const pushing = push > 26 && played - lastNovaPlayed < 45 * 60 && s.runFound.filter((z) => z <= push).length < push;
+  if (canSupernova(s) && !pushing) {
     const gain = supernova(s);
     skip.clear();
     stars++;
