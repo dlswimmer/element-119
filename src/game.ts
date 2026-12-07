@@ -2,7 +2,7 @@ import { IRON, MAX_Z, nameZ } from './elements';
 import type { BoostState } from './boosts';
 import { drawOmen, omen as omenDef, type Omen, type OmenId } from './omens';
 import {
-  newAlembic, compoundLightBonus, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
+  newAlembic, compoundLightBonus, perkMul, essenceRate, essenceMultiplier, addEssence, shelve, distillInterval, keptLevels, type AlembicState,
 } from './chemistry';
 
 export const SAVE_KEY = 'element119.save.v1';
@@ -59,6 +59,18 @@ export interface State {
   alembic: AlembicState; // layer 1, revealed by the first Calcination and kept through it
   nurseryV2?: boolean; // nursery levels now add one element each; older saves are halved on load
   omen: OmenId | null; // this star's omen (none before the first Calcination)
+  order: StageOrder | null; // optional goal offered while waiting on light for the next ignition
+  orderClock: number; // seconds until the next order is offered
+}
+
+export type OrderKind = 'hold' | 'release' | 'forge';
+export interface StageOrder {
+  kind: OrderKind;
+  z: number;
+  n: number; // atoms to hold, release or forge
+  need: number; // hold: seconds; release/forge: count (= n)
+  progress: number;
+  reward: number;
 }
 
 export interface UpgradeDef {
@@ -119,7 +131,7 @@ export const UPGRADES: UpgradeDef[] = [
 
 /** Seconds between condensed atoms right now, after this star's omen. */
 export function condenserInterval(s: State): number {
-  return spawnInterval(s.upgrades.condenser) * (currentOmen(s)?.spawnInterval ?? 1);
+  return spawnInterval(s.upgrades.condenser) * (currentOmen(s)?.spawnInterval ?? 1) * perkMul(s.alembic, 'condenser');
 }
 export function spawnInterval(lvl: number): number {
   return Math.max(0.5, 4 * 0.9 ** lvl);
@@ -159,6 +171,8 @@ export function newState(): State {
     alembic: newAlembic(),
     nurseryV2: true,
     omen: null,
+    order: null,
+    orderClock: ORDER_FIRST_DELAY,
   };
 }
 
@@ -179,7 +193,7 @@ export function currentOmen(s: State): Omen | undefined {
 
 /** Light per second produced by a single atom. */
 export function atomRate(z: number, s: State): number {
-  return (currentOmen(s)?.light?.(z) ?? 1) * 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * compoundLightBonus(s.alembic) * flareMultiplier(s);
+  return (currentOmen(s)?.light?.(z) ?? 1) * 0.05 * z ** 2 * (1 + 0.2 * s.upgrades.luminosity) * grimoireBonus(s) * stardustBonus(s) * compoundLightBonus(s.alembic) * perkMul(s.alembic, 'light') * (z >= IRON ? perkMul(s.alembic, 'heavyLight') : 1) * flareMultiplier(s);
 }
 
 /** Solar flare boost doubles all light while active. */
@@ -233,7 +247,42 @@ export function fuelCount(s: State): number {
 /** Light to ignite the next stage, after this star's omen. */
 export function igniteCost(s: State): number {
   const next = STAGES[s.stage + 1];
-  return next ? Math.ceil(next.cost * (currentOmen(s)?.igniteCost ?? 1)) : Infinity;
+  return next ? Math.ceil(next.cost * (currentOmen(s)?.igniteCost ?? 1) * perkMul(s.alembic, 'ignite')) : Infinity;
+}
+
+// ---------- stage orders ----------
+export const ORDER_FIRST_DELAY = 20; // seconds of waiting before the first order of a stage
+export const ORDER_COOLDOWN = 150; // seconds between orders
+export const ORDER_HOLD_SEC = 30;
+
+/** Everything up to the stage cap is forged and only light stands between you and the next ignition. */
+export function waitingOnLight(s: State): boolean {
+  return !!STAGES[s.stage + 1] && !missingForNextStage(s).length && s.light < igniteCost(s);
+}
+
+export function makeOrder(s: State, rand = Math.random): StageOrder {
+  const cap = ceiling(s);
+  const lo = Math.max(2, cap - 6);
+  const pick = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
+  const kinds: OrderKind[] = ['hold', 'release', 'forge'];
+  const kind = kinds[Math.floor(rand() * kinds.length)];
+  const reward = Math.ceil(igniteCost(s) * 0.1);
+  if (kind === 'hold') return { kind, z: pick(lo, Math.max(lo, cap - 1)), n: 3, need: ORDER_HOLD_SEC, progress: 0, reward };
+  if (kind === 'release') {
+    // release something the board actually has, so the order can be done right away
+    const present = [...new Set(s.board.filter((z) => z && z !== fuelZ(s)))];
+    const z = present.length ? present[Math.floor(rand() * present.length)] : 1;
+    return { kind, z, n: 4, need: 4, progress: 0, reward };
+  }
+  return { kind, z: pick(Math.max(3, lo), cap), n: 3, need: 3, progress: 0, reward };
+}
+
+export function orderText(o: StageOrder): string {
+  const e = nameZ(o.z);
+  return o.kind === 'hold'
+    ? `Hold ${o.n} ${e} on the board at once for ${o.need}s`
+    : o.kind === 'release' ? `Release ${o.n} ${e}`
+    : `Forge ${o.n} ${e}`;
 }
 
 /** Ignite the next stage: needs light and at least one fuel atom, and burns every fuel atom on the board. */
@@ -245,11 +294,13 @@ export function ignite(s: State): number {
   s.board = s.board.map((z) => (z === f ? 0 : z));
   s.light -= igniteCost(s);
   s.stage++;
+  s.order = null;
+  s.orderClock = ORDER_FIRST_DELAY;
   return fuel;
 }
 
 export function discoveryBonus(z: number, s: State): number {
-  return 3 * z * (currentOmen(s)?.discovery ?? 1);
+  return 3 * z * (currentOmen(s)?.discovery ?? 1) * perkMul(s.alembic, 'discovery');
 }
 
 export type FuseResult =
@@ -264,7 +315,7 @@ export function canFuse(a: number, b: number, s: State): FuseResult | null {
   if (!balanced(a, b)) return { ok: false, reason: 'balance', z };
   if (z > ceiling(s)) return { ok: false, reason: 'stage', z };
   const o = currentOmen(s);
-  const cost = o?.firstFusionFree && !s.runFound.includes(z) ? 0 : Math.ceil(fusionCost(z) * (o?.fusionCost ?? 1));
+  const cost = o?.firstFusionFree && !s.runFound.includes(z) ? 0 : Math.ceil(fusionCost(z) * (o?.fusionCost ?? 1) * perkMul(s.alembic, 'fusionCost'));
   if (s.light < cost) return { ok: false, reason: 'cost', z, need: cost };
   return { ok: true, z, cost, discovered: !s.runFound.includes(z), firstEver: !s.discovered.includes(z) };
 }
@@ -279,6 +330,7 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
   s.board[from] = 0;
   s.board[to] = res.z;
   s.fusions++;
+  if (s.order?.kind === 'forge' && s.order.z === res.z) s.order.progress++;
   s.light -= res.cost;
   if (res.discovered) {
     s.runFound.push(res.z);
@@ -290,13 +342,14 @@ export function fuse(s: State, from: number, to: number): FuseResult | null {
 
 /** Light returned by releasing (discarding) an atom: about 20 seconds of its output. */
 export function releaseValue(z: number, s: State): number {
-  return atomRate(z, s) * 20 * (currentOmen(s)?.release ?? 1);
+  return atomRate(z, s) * 20 * (currentOmen(s)?.release ?? 1) * perkMul(s.alembic, 'release');
 }
 
 export function release(s: State, i: number): number {
   const z = s.board[i];
   if (!z) return 0;
   s.board[i] = 0;
+  if (s.order?.kind === 'release' && s.order.z === z) s.order.progress++;
   const v = releaseValue(z, s);
   addLight(s, v);
   return v;
@@ -409,7 +462,8 @@ export function primaFor(z: number): number {
 
 /** Prima materia earned now: summed over every element forged this run, so pushing past iron pays more. */
 export function stardustFor(s: State): number {
-  return s.runFound.filter((z) => z <= MAX_Z).reduce((a, z) => a + primaFor(z), 0);
+  const base = s.runFound.filter((z) => z <= MAX_Z).reduce((a, z) => a + primaFor(z), 0);
+  return Math.floor(base * perkMul(s.alembic, 'prima'));
 }
 
 /** Explode the star: reset the run, keep the Grimoire, stardust and settings. Returns stardust gained. */
@@ -484,7 +538,7 @@ export function setAllPaused(s: State, paused: boolean) {
 }
 
 /** Advance the simulation by dt seconds. Returns cells that changed by automation. */
-export function tick(s: State, dt: number): { spawned: number[]; apprenticed: number[]; distilled: number[]; ignited: boolean } {
+export function tick(s: State, dt: number): { spawned: number[]; apprenticed: number[]; distilled: number[]; ignited: boolean; orderDone: StageOrder | null } {
   const spawned: number[] = [];
   const apprenticed: number[] = [];
   const distilled: number[] = [];
@@ -507,7 +561,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
 
   if (s.upgrades.apprentice > 0 && !s.apprenticePaused && !currentOmen(s)?.apprenticeRests) {
     s.apprenticeClock += dt;
-    const ai = apprenticeInterval(s.upgrades.apprentice);
+    const ai = apprenticeInterval(s.upgrades.apprentice) * perkMul(a, 'apprentice');
     while (s.apprenticeClock >= ai) {
       s.apprenticeClock -= ai;
       const pair = apprenticeStep(s);
@@ -521,7 +575,7 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
 
   if (a.upgrades.distiller > 0 && !a.distillerPaused) {
     a.distillClock += dt;
-    const di = distillInterval(a.upgrades.distiller);
+    const di = distillInterval(a.upgrades.distiller) * perkMul(a, 'distiller');
     while (a.distillClock >= di) {
       a.distillClock -= di;
       const i = s.board.indexOf(a.distillZ);
@@ -535,7 +589,25 @@ export function tick(s: State, dt: number): { spawned: number[]; apprenticed: nu
   }
 
   if (a.upgrades.bellows > 0 && !a.bellowsPaused && ignite(s)) ignited = true;
-  return { spawned, apprenticed, distilled, ignited };
+
+  // stage orders
+  let orderDone: StageOrder | null = null;
+  if (!s.order) {
+    if (waitingOnLight(s)) {
+      s.orderClock -= dt;
+      if (s.orderClock <= 0) s.order = makeOrder(s);
+    }
+  } else {
+    const o = s.order;
+    if (o.kind === 'hold') o.progress = s.board.filter((z) => z === o.z).length >= o.n ? o.progress + dt : 0;
+    if (o.progress >= o.need) {
+      addLight(s, o.reward);
+      orderDone = o;
+      s.order = null;
+      s.orderClock = ORDER_COOLDOWN;
+    }
+  }
+  return { spawned, apprenticed, distilled, ignited, orderDone };
 }
 
 export function save(s: State) {
@@ -563,7 +635,7 @@ export function load(): { state: State; offlineGain: number; offlineSec: number;
     /* corrupt save: start fresh */
   }
   const offlineSec = Math.min(OFFLINE_CAP_SEC, Math.max(0, (Date.now() - state.lastSeen) / 1000));
-  const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE * (currentOmen(state)?.offline ?? 1) : 0;
+  const offlineGain = offlineSec > 30 ? (totalRate(state) / flareMultiplier(state)) * offlineSec * OFFLINE_RATE * (currentOmen(state)?.offline ?? 1) * perkMul(state.alembic, 'offline') : 0;
   if (offlineGain) addLight(state, offlineGain);
   const offlineEssence = offlineSec > 30 ? alembicRate(state) * offlineSec * OFFLINE_RATE : 0;
   if (offlineEssence) addEssence(state.alembic, offlineEssence);

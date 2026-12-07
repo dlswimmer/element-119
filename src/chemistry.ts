@@ -9,7 +9,7 @@ import { el } from './elements';
  * Double and triple bonds are allowed, so CO2, N2 and O2 all seal.
  */
 
-export type AlembicUpgradeId = 'vessel' | 'flask' | 'tincture' | 'distiller' | 'bellows' | 'craft';
+export type AlembicUpgradeId = 'vessel' | 'flask' | 'tincture' | 'distiller' | 'bellows' | 'craft' | 'pelican';
 
 export interface AlembicState {
   size: number;
@@ -36,7 +36,7 @@ export function newAlembic(): AlembicState {
     essence: 0,
     totalEssence: 0,
     compounds: [],
-    upgrades: { vessel: 0, flask: 0, tincture: 0, distiller: 0, bellows: 0, craft: 0 },
+    upgrades: { vessel: 0, flask: 0, tincture: 0, distiller: 0, bellows: 0, craft: 0, pelican: 0 },
     distillZ: 1,
     distillerPaused: false,
     distillClock: 0,
@@ -122,6 +122,58 @@ export const NAMED: Record<string, Named> = {
   '17,17,17,26': { name: 'Oil of Mars', lore: 'Iron dissolved in spirit of salt. It drinks the air and weeps.' },
 };
 
+/**
+ * Perks: a named compound sealed in the alembic grants its perk while at least one sits on the
+ * board. Copies don't stack, so a varied board beats a board of the single best compound.
+ */
+export type PerkKind =
+  | 'condenser' | 'offline' | 'fusionCost' | 'apprentice' | 'release' | 'distiller'
+  | 'ignite' | 'heavyLight' | 'prima' | 'discovery' | 'light' | 'essence';
+
+export interface Perk {
+  kind: PerkKind;
+  mul: number;
+  text: string;
+}
+
+export const PERKS: Record<string, Perk> = {
+  '1,1': { kind: 'condenser', mul: 0.9, text: 'Condenser 10% faster' },
+  '8,8': { kind: 'light', mul: 1.1, text: '+10% light from every atom' },
+  '1,1,8': { kind: 'offline', mul: 1.5, text: '+50% light while you are away' },
+  '6,8,8': { kind: 'fusionCost', mul: 0.9, text: 'Fusion costs 10% less light' },
+  '1,1,1,1,6': { kind: 'apprentice', mul: 0.85, text: 'Apprentice 15% faster' },
+  '1,1,1,7': { kind: 'discovery', mul: 2, text: 'First forging of each element pays 2\u00d7 light' },
+  '11,17': { kind: 'release', mul: 2, text: 'Releasing an atom gives 2\u00d7 light' },
+  '1,17': { kind: 'distiller', mul: 0.75, text: 'Distiller 25% faster' },
+  '8,20': { kind: 'ignite', mul: 0.85, text: 'Ignitions cost 15% less light' },
+  '8,8,8,26,26': { kind: 'heavyLight', mul: 1.5, text: 'Iron (26) and heavier shine 50% brighter' },
+  '1,1,8,8,8,8,16': { kind: 'prima', mul: 1.1, text: '+10% prima materia from Calcination' },
+  '8,27': { kind: 'essence', mul: 1.15, text: '+15% essence' },
+};
+
+/** Multiplier for a perk kind from the compounds sealed on the board right now. */
+export function perkMul(a: AlembicState | undefined, kind: PerkKind): number {
+  if (!a) return 1;
+  let m = 1;
+  const seen = new Set<string>();
+  for (const c of a.board) {
+    if (!isSealed(c)) continue;
+    const k = keyOf(c);
+    const p = PERKS[k];
+    if (p && p.kind === kind && !seen.has(k)) {
+      seen.add(k);
+      m *= p.mul;
+    }
+  }
+  return m;
+}
+
+/** Perks active right now, for display. */
+export function activePerks(a: AlembicState): { key: string; perk: Perk }[] {
+  const keys = new Set(a.board.filter(isSealed).map(keyOf));
+  return [...keys].filter((k) => PERKS[k]).map((k) => ({ key: k, perk: PERKS[k] }));
+}
+
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 const sub = (n: number) => (n === 1 ? '' : String(n).split('').map((d) => SUB[Number(d)]).join(''));
 
@@ -160,7 +212,7 @@ export function essenceMultiplier(a: AlembicState): number {
 export function essenceRate(a: AlembicState, extra = 1): number {
   let r = 0;
   for (const c of a.board) if (isSealed(c)) r += baseEssence(c);
-  return r * essenceMultiplier(a) * extra;
+  return r * essenceMultiplier(a) * perkMul(a, 'essence') * extra;
 }
 
 /** One-time essence for sealing a compound the first time. */
@@ -306,7 +358,7 @@ export const ALEMBIC_UPGRADES: AlembicUpgradeDef[] = [
     max: 1,
     cost: () => 2500,
     blurb: 'Ignites the next stellar stage by itself once you can afford it',
-    effect: (l) => (l ? 'built' : ''),
+    effect: (l) => (l ? 'stages ignite on their own' : ''),
   },
   {
     id: 'craft',
@@ -316,12 +368,27 @@ export const ALEMBIC_UPGRADES: AlembicUpgradeDef[] = [
     blurb: 'Your condenser and apprentice keep some levels through Calcination',
     effect: (l) => (l ? `keep up to Lv ${keptLevels(l)}` : ''),
   },
+  {
+    id: 'pelican',
+    name: 'The Pelican',
+    max: 1,
+    cost: () => 5e7,
+    blurb: 'A sealed glass vessel that feeds on its own contents. Fill it, and the Art of Dissolution may begin',
+    effect: (l) => (l ? 'full' : ''),
+  },
 ];
+
+/** The Pelican only appears once Kept craft is complete: a long goal for surplus essence. */
+export function upgradeVisible(a: AlembicState, id: AlembicUpgradeId): boolean {
+  if (id !== 'pelican') return true;
+  const craft = ALEMBIC_UPGRADES.find((u) => u.id === 'craft')!;
+  return a.upgrades.craft >= craft.max;
+}
 
 export function buyAlembic(a: AlembicState, id: AlembicUpgradeId): boolean {
   const def = ALEMBIC_UPGRADES.find((u) => u.id === id)!;
   const lvl = a.upgrades[id];
-  if (lvl >= def.max) return false;
+  if (lvl >= def.max || !upgradeVisible(a, id)) return false;
   const cost = def.cost(lvl);
   if (a.essence < cost) return false;
   a.essence -= cost;

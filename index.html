@@ -11,7 +11,10 @@
   <body>
     <header class="top">
       <div class="brand">Element <span>119</span></div>
-      <div class="light"><span id="light">0</span> light <small id="rate">+0/s</small></div>
+      <div class="counters">
+        <div class="light"><span id="light">0</span> light <small id="rate">+0/s</small></div>
+        <div class="light essence-top" id="essence-top" hidden><span id="essence-h">0</span> essence</div>
+      </div>
     </header>
 
     <nav class="tabs" role="tablist">
@@ -68,6 +71,7 @@
             <div id="guide" class="guide" hidden></div>
             <div id="bond-info" class="fuse-info">Tap an atom on the shelf to set it in the alembic.</div>
             <div id="shelf" class="shelf"></div>
+            <div id="perks" class="perks"></div>
             <div id="alembic" class="board alembic"></div>
             <div class="board-actions">
               <div id="dissolve" class="release" title="Drop a tile here to break it back into atoms on the shelf">Dissolve</div>

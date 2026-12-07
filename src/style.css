@@ -326,3 +326,14 @@ html, body { overscroll-behavior: none; }
 .omen b { color: #e6dcff; }
 .notes li.rumor { border-style: dashed; }
 .notes li.rumor .n-how { font-style: italic; }
+
+.perks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.perks:empty { display: none; }
+.perk-chip { padding: 3px 9px; border-radius: 999px; background: #2b2245; color: #e6dcff; border: 1px solid #5d4a9e; }
+.tile.sealed.perk::after { content: '\2726'; position: absolute; top: 4px; right: 6px; font-size: 11px; color: #f2d98b; }
+.order { margin-top: 12px; padding: 8px 10px; border-radius: var(--radius); background: #2a2412; border: 1px solid #6b5520; font-size: 13px; }
+.order .goal-head { gap: 8px; }
+
+.counters { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.essence-top { font-size: 13px; }
+.essence-top span { color: #b9a2ff; font-variant-numeric: tabular-nums; }
